@@ -1,6 +1,6 @@
 const config = {
   siteName: 'Żyleta Karaoke',
-  siteUrl: 'https://kruzyk.github.io/zyleta-karaoke', // Update with your GitHub Pages URL
+  siteUrl: 'https://zyletakaraoke.pl',
   defaultLanguage: 'en' as const,
   defaultTheme: 'dark' as const,
 
