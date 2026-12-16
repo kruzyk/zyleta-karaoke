@@ -20,7 +20,7 @@ vi.mock('@tanstack/react-virtual');
 let resizeCallbacks: ResizeObserverCallback[] = [];
 function stubResizeObserver(height = 0) {
   resizeCallbacks = [];
-  global.ResizeObserver = class {
+  globalThis.ResizeObserver = class {
     constructor(cb: ResizeObserverCallback) {
       resizeCallbacks.push(cb);
     }
