@@ -20,8 +20,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@pipeline/*": ["./pipeline/*"]
-    },
-    "baseUrl": "."
+    }
   },
   "include": ["src", "vite-env.d.ts"]
 }
