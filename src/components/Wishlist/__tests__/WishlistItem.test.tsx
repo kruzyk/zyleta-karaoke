@@ -46,7 +46,7 @@ describe('WishlistItem — swipe reset on pointercancel', () => {
     fireEvent.pointerCancel(content, { pointerId: 1 });
 
     // Content must snap back: translateX 0 and transition enabled
-    expect(content.style.transform).toBe('translateX(-0px)');
+    expect(content.style.transform).toBe('translateX(0px)');
     expect(content.style.transition).toContain('transform');
   });
 
@@ -73,7 +73,7 @@ describe('WishlistItem — swipe aborts on vertical scroll intent', () => {
     fireEvent.pointerMove(content, { clientX: 95, clientY: 130, pointerId: 1, buttons: 1 });
 
     // translateX should remain 0 — swipe did not activate
-    expect(content.style.transform).toBe('translateX(-0px)');
+    expect(content.style.transform).toBe('translateX(0px)');
   });
 });
 
@@ -90,7 +90,7 @@ describe('WishlistItem — force close via isForceClose prop', () => {
     rerender(<WishlistItem song={song} onDelete={vi.fn()} isForceClose={true} />);
 
     // Content must be at translateX 0 (snap back) with transition enabled
-    expect(content.style.transform).toBe('translateX(-0px)');
+    expect(content.style.transform).toBe('translateX(0px)');
     expect(content.style.transition).toContain('transform');
   });
 });
