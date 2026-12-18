@@ -42,4 +42,13 @@ export default tseslint.config(
       ],
     },
   },
+
+  // Node build and test configuration files
+  {
+    files: ['vite*.ts', 'vitest.config.ts'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: globals.node,
+    },
+  },
 );

@@ -13,7 +13,6 @@ export default defineConfig(({ mode }) => {
       ...(mode === 'stage'
         ? [
             createStagePlugin({
-              outDir: path.resolve(import.meta.dirname, 'dist'),
               stageCname: env.VITE_STAGE_CNAME,
             }),
           ]
