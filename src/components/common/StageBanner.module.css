@@ -1,0 +1,23 @@
+.banner {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 0.25rem 0.75rem;
+  background-color: #3d2800;
+  color: #ffe082;
+  border-bottom: 1px solid #f59e0b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: var(--transition-theme);
+}
+
+:global(:root[data-theme='light']) .banner {
+  background-color: #fff3cd;
+  color: #5c3c00;
+  border-bottom-color: #b45309;
+}

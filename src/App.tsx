@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header/Header';
+import { StageBanner } from '@/components/common/StageBanner';
 import { SearchBar } from '@/components/SearchBar/SearchBar';
 import { FilterChips } from '@/components/FilterChips/FilterChips';
 import { SongList } from '@/components/SongList/SongList';
@@ -41,6 +42,7 @@ export default function App() {
       <a href="#main-content" className={styles.skipLink}>
         {t('common.skipToContent')}
       </a>
+      {import.meta.env.VITE_APP_ENV === 'stage' && <StageBanner />}
       <Header theme={theme} onToggleTheme={toggleTheme} />
 
       <main id="main-content" className={styles.main}>
