@@ -7,7 +7,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:stage": "tsc -b && vite build --mode stage",
     "preview": "vite preview",
+    "preview:stage": "vite preview --host",
+    "stage": "npm run build:stage && npm run preview:stage",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/ --max-warnings 0",
