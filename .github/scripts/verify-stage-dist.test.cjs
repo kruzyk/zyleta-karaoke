@@ -38,6 +38,17 @@ test('Accepts a valid stage dist directory', async () => {
   }
 });
 
+test('Accepts case-insensitive robots.txt wildcard Disallow: / with CRLF', async () => {
+  const dir = await createValidStageDist({
+    'robots.txt': 'user-agent: *\r\ndisallow: /\r\n',
+  });
+  try {
+    assert.deepEqual(checkStageDist(dir, 'stage.zyletakaraoke.pl'), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('Rejects empty or production expectedCname values', async () => {
   const dir = await createValidStageDist();
   try {
@@ -62,11 +73,41 @@ for (const [description, overrides, pattern] of [
   ['missing robots.txt', { 'robots.txt': null }, /robots\.txt/],
   ['Allow: / in robots.txt', { 'robots.txt': 'User-agent: *\nAllow: /\nDisallow: /\n' }, /Allow: \//],
   [
+    'lowercase allow: / in robots.txt',
+    { 'robots.txt': 'User-agent: *\nDisallow: /\nallow: /\n' },
+    /Allow: \//,
+  ],
+  [
+    'Allow:  / with extra spaces in robots.txt',
+    { 'robots.txt': 'User-agent: *\nDisallow: /\nAllow:  /\n' },
+    /Allow: \//,
+  ],
+  [
     'Sitemap: in robots.txt',
     { 'robots.txt': 'User-agent: *\nDisallow: /\nSitemap: https://stage.zyletakaraoke.pl/sitemap.xml\n' },
     /Sitemap:/,
   ],
+  [
+    'lowercase sitemap: in robots.txt',
+    { 'robots.txt': 'User-agent: *\nDisallow: /\nsitemap: https://zyletakaraoke.pl/sitemap.xml\n' },
+    /Sitemap:/,
+  ],
   ['missing Disallow: / in robots.txt', { 'robots.txt': 'User-agent: *\n' }, /Disallow: \//],
+  [
+    'partial Disallow: /admin path in robots.txt',
+    { 'robots.txt': 'User-agent: *\nDisallow: /admin\n' },
+    /Disallow: \//,
+  ],
+  [
+    'Disallow: / without User-agent: * in robots.txt',
+    { 'robots.txt': 'Disallow: /\n' },
+    /User-agent: \*/,
+  ],
+  [
+    'Disallow: / under a non-wildcard User-agent in robots.txt',
+    { 'robots.txt': 'User-agent: *\nDisallow: /tmp\nUser-agent: Googlebot\nDisallow: /\n' },
+    /User-agent: \*/,
+  ],
   ['missing index.html', { 'index.html': null }, /index\.html/],
   [
     'index.html without [STAGE] prefix',
@@ -189,4 +230,33 @@ test('deploy-stage.yml enforces required triggers, fork guard, pinned actions, a
 
   assert.match(workflow, /if:\s*always\(\)/);
   assert.match(workflow, /rm -rf[^\n]*stage_deploy_key/);
+});
+
+test('deploy-stage.yml defines concurrency under jobs.deploy-stage and not at workflow root', async () => {
+  const workflow = await readFile(workflowPath, 'utf8');
+
+  assert.doesNotMatch(workflow, /^concurrency:/m);
+
+  const jobHeaderMatch = workflow.match(/^  deploy-stage:\n([\s\S]*?)^    steps:/m);
+  assert.ok(jobHeaderMatch, 'Expected jobs.deploy-stage block before steps');
+
+  const concurrencyMatch = jobHeaderMatch[1].match(/^    concurrency:\n((?:      .*\n?)+)/m);
+  assert.ok(concurrencyMatch, 'Expected concurrency block under jobs.deploy-stage');
+  assert.match(concurrencyMatch[1], /^      group:\s*stage-pages$/m);
+  assert.match(concurrencyMatch[1], /^      cancel-in-progress:\s*true$/m);
+});
+
+test('deploy-stage.yml guards labeled PR events against unrelated labels', async () => {
+  const workflow = await readFile(workflowPath, 'utf8');
+  const jobHeaderMatch = workflow.match(/^  deploy-stage:\n([\s\S]*?)^    steps:/m);
+  assert.ok(jobHeaderMatch, 'Expected jobs.deploy-stage block before steps');
+
+  const ifBlockMatch = jobHeaderMatch[1].match(/^    if:\s*>-\n((?:      .*\n?)+)/m);
+  assert.ok(ifBlockMatch, 'Expected jobs.deploy-stage.if expression');
+
+  const normalizedIf = ifBlockMatch[1].replace(/\s+/g, ' ').trim();
+  assert.match(
+    normalizedIf,
+    /\(github\.event_name == 'pull_request' && .*&& \(github\.event\.action != 'labeled' \|\| github\.event\.label\.name == 'deploy-stage'\).*github\.event\.pull_request\.head\.repo\.full_name == github\.repository\)/,
+  );
 });

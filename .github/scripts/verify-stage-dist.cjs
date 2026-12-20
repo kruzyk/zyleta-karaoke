@@ -6,6 +6,47 @@ const CANONICAL_PATTERN =
   /\brel\s*=\s*(?:"(?:[^"]*\s)?canonical(?:\s[^"]*)?"|'(?:[^']*\s)?canonical(?:\s[^']*)?'|canonical(?=[\s/>]))/i;
 const JSON_LD_PATTERN = /application\/ld\+json/i;
 const PRODUCTION_DOMAIN_PATTERN = /zyletakaraoke\.pl/i;
+const ROBOTS_USER_AGENT_PATTERN = /^\s*user-agent\s*:\s*(.*?)\s*$/i;
+const ROBOTS_DISALLOW_ALL_PATTERN = /^\s*disallow\s*:\s*\/\s*$/im;
+const ROBOTS_ALLOW_PATTERN = /^\s*allow\s*:\s*\//im;
+const ROBOTS_SITEMAP_PATTERN = /^\s*sitemap\s*:/im;
+
+function hasWildcardDisallowAll(robots) {
+  let inWildcardGroup = false;
+  let sawRuleInGroup = false;
+
+  for (const rawLine of robots.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (rawLine.trim() === '') {
+      inWildcardGroup = false;
+      sawRuleInGroup = false;
+      continue;
+    }
+
+    const line = rawLine.replace(/#.*$/, '');
+    if (!line.trim()) {
+      continue;
+    }
+
+    const userAgentMatch = line.match(ROBOTS_USER_AGENT_PATTERN);
+    if (userAgentMatch) {
+      if (sawRuleInGroup) {
+        inWildcardGroup = false;
+        sawRuleInGroup = false;
+      }
+      if (userAgentMatch[1] === '*') {
+        inWildcardGroup = true;
+      }
+      continue;
+    }
+
+    sawRuleInGroup = true;
+    if (inWildcardGroup && ROBOTS_DISALLOW_ALL_PATTERN.test(line)) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 function checkStageDist(distDir, expectedCname) {
   const errors = [];
@@ -53,13 +94,13 @@ function checkStageDist(distDir, expectedCname) {
     errors.push('Missing required stage file: robots.txt.');
   } else {
     const robots = fs.readFileSync(robotsPath, 'utf8');
-    if (!robots.includes('Disallow: /')) {
-      errors.push('robots.txt must contain "Disallow: /".');
+    if (!hasWildcardDisallowAll(robots)) {
+      errors.push('robots.txt must contain a "User-agent: *" block with "Disallow: /".');
     }
-    if (robots.includes('Allow: /')) {
+    if (ROBOTS_ALLOW_PATTERN.test(robots)) {
       errors.push('robots.txt must not contain "Allow: /".');
     }
-    if (robots.includes('Sitemap:')) {
+    if (ROBOTS_SITEMAP_PATTERN.test(robots)) {
       errors.push('robots.txt must not contain "Sitemap:".');
     }
   }

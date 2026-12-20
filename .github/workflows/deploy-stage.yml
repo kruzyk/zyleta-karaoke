@@ -9,17 +9,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: stage-pages
-  cancel-in-progress: true
-
 jobs:
   deploy-stage:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' &&
       contains(github.event.pull_request.labels.*.name, 'deploy-stage') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'deploy-stage') &&
       github.event.pull_request.head.repo.full_name == github.repository)
+    concurrency:
+      group: stage-pages
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
