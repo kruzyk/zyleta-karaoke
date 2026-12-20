@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
-import type { Song, SongCountry } from '../src/types/song.js';
-import { ManualOverridesSchema, SongCountrySchema } from './schemas.js';
+import { z } from 'zod';
+import type { Song } from '../src/types/song.js';
+import { ManualOverrideSchema } from './schemas.js';
 import type { ManualOverride } from './schemas.js';
 
 /**
@@ -33,60 +34,142 @@ export function generateId(artist: string, title: string): string {
     .replace(/^-|-$/g, '');
 }
 
-export function deduplicateSongs(songs: Song[]): Song[] {
-  const seen = new Map<string, Song>();
+export interface DuplicateGroup {
+  normalizedKey: string;
+  files: string[];
+  keptId: string;
+}
+
+export interface DedupResult {
+  songs: Song[];
+  duplicateGroups: DuplicateGroup[];
+  totalRemoved: number;
+}
+
+const MAX_GROUP_LABELS = 5;
+
+function dedupKey(song: Song): string {
+  return `${normalizeForDedup(song.artist)}||${normalizeForDedup(song.title)}`;
+}
+
+function metadataScore(song: Song): number {
+  return (song.country ? 1 : 0) + (song.language ? 1 : 0) + (song.year ? 1 : 0);
+}
+
+/** A clean song always beats a failed placeholder. Otherwise the song with more metadata wins. */
+function beatsCurrentWinner(candidate: Song, winner: Song): boolean {
+  if (Boolean(candidate.enrichmentFailed) !== Boolean(winner.enrichmentFailed)) {
+    return Boolean(winner.enrichmentFailed);
+  }
+  return metadataScore(candidate) > metadataScore(winner);
+}
+
+/** Record the file names of the absorbed songs, so the next run does not enrich them again. */
+function withAbsorbedFilenames(winner: Song, members: Song[]): Song {
+  const alternatives = new Set<string>(winner.altSourceFilenames ?? []);
+  for (const member of members) {
+    if (member.sourceFilename) alternatives.add(member.sourceFilename);
+    for (const alternative of member.altSourceFilenames ?? []) alternatives.add(alternative);
+  }
+  if (winner.sourceFilename) alternatives.delete(winner.sourceFilename);
+
+  const merged: Song = { ...winner };
+  if (alternatives.size > 0) merged.altSourceFilenames = [...alternatives];
+  else delete merged.altSourceFilenames;
+  return merged;
+}
+
+/**
+ * Remove duplicate songs in one pass. Keep the song with the most metadata.
+ * Return the surviving songs sorted by artist.
+ */
+export function deduplicateSongsWithTracking(songs: Song[]): DedupResult {
+  const groupIndexByKey = new Map<string, number>();
+  const groups: Array<{ key: string; winner: Song; members: Song[] }> = [];
 
   for (const song of songs) {
-    const key = `${normalizeForDedup(song.artist)}||${normalizeForDedup(song.title)}`;
-    if (!seen.has(key)) {
-      seen.set(key, song);
-    } else {
-      // Prefer the entry that has more metadata (country/year)
-      const existing = seen.get(key)!;
-      const existingScore = (existing.country ? 1 : 0) + (existing.language ? 1 : 0) + (existing.year ? 1 : 0);
-      const newScore = (song.country ? 1 : 0) + (song.language ? 1 : 0) + (song.year ? 1 : 0);
-      if (newScore > existingScore) {
-        seen.set(key, song);
-      }
+    const key = dedupKey(song);
+    const groupIndex = groupIndexByKey.get(key);
+    if (groupIndex === undefined) {
+      groupIndexByKey.set(key, groups.length);
+      groups.push({ key, winner: song, members: [song] });
+      continue;
     }
+    const group = groups[groupIndex];
+    group.members.push(song);
+    if (beatsCurrentWinner(song, group.winner)) group.winner = song;
   }
 
-  return Array.from(seen.values()).sort((a, b) =>
-    a.artist.localeCompare(b.artist, 'pl', { sensitivity: 'base' }),
-  );
+  const uniqueSongs: Song[] = [];
+  const duplicateGroups: DuplicateGroup[] = [];
+  for (const group of groups) {
+    if (group.members.length === 1) {
+      uniqueSongs.push(group.winner);
+      continue;
+    }
+    const kept = withAbsorbedFilenames(group.winner, group.members);
+    uniqueSongs.push(kept);
+    duplicateGroups.push({
+      normalizedKey: group.key,
+      files: group.members.slice(0, MAX_GROUP_LABELS).map((s) => `${s.artist} - ${s.title}`),
+      keptId: kept.id,
+    });
+  }
+
+  const collator = new Intl.Collator('pl', { sensitivity: 'base' });
+  uniqueSongs.sort((a, b) => collator.compare(a.artist, b.artist));
+
+  return {
+    songs: uniqueSongs,
+    duplicateGroups,
+    totalRemoved: songs.length - uniqueSongs.length,
+  };
 }
 
-export async function loadOverrides(
-  filepath: string,
-): Promise<Record<string, ManualOverride>> {
+const OverridesFileSchema = z.record(z.string(), z.unknown());
+
+/**
+ * Load the manual overrides file. Return an empty object when the file does not exist.
+ * Throw when the file is unreadable, is not valid JSON, or holds an invalid override.
+ */
+export async function loadOverrides(filepath: string): Promise<Record<string, ManualOverride>> {
+  let data: string;
   try {
-    const data = await fs.readFile(filepath, 'utf-8');
-    const parsed = ManualOverridesSchema.parse(JSON.parse(data));
-    // Filter out metadata keys (starting with _) and string values
-    const overrides: Record<string, ManualOverride> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!key.startsWith('_') && typeof value === 'object') {
-        overrides[key] = value;
-      }
-    }
-    return overrides;
-  } catch {
-    return {};
+    data = await fs.readFile(filepath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
   }
-}
 
-function toSongCountry(
-  value: string | undefined,
-  songId: string,
-  field: 'country' | 'language',
-): SongCountry | undefined {
-  if (value === undefined) return undefined;
-  const parsed = SongCountrySchema.safeParse(value);
-  if (parsed.success) return parsed.data;
-  console.warn(
-    `Manual override for song "${songId}" has an invalid ${field} "${value}". The override value is ignored.`,
-  );
-  return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(data);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Manual overrides file ${filepath} is not valid JSON: ${reason}`, {
+      cause: error,
+    });
+  }
+
+  const entries = OverridesFileSchema.safeParse(json);
+  if (!entries.success) {
+    throw new Error(`Manual overrides file ${filepath} must hold a JSON object.`);
+  }
+
+  const overrides: Record<string, ManualOverride> = {};
+  for (const [key, value] of Object.entries(entries.data)) {
+    // Keys that start with "_" hold notes for editors.
+    if (key.startsWith('_')) continue;
+    const parsed = ManualOverrideSchema.safeParse(value);
+    if (!parsed.success) {
+      const details = parsed.error.issues
+        .map((issue) => `${issue.path.join('.') || 'value'}: ${issue.message}`)
+        .join(', ');
+      throw new Error(`Invalid manual override "${key}" in ${filepath}: ${details}`);
+    }
+    overrides[key] = parsed.data;
+  }
+  return overrides;
 }
 
 export function applyManualOverrides(
@@ -102,18 +185,19 @@ export function applyManualOverrides(
 
     const artist = override.artist ?? song.artist;
     const title = override.title ?? song.title;
-    const country = toSongCountry(override.country, song.id, 'country');
-    const language = toSongCountry(override.language, song.id, 'language');
     const identityChanged = artist !== song.artist || title !== song.title;
 
-    return {
+    const result: Song = {
       ...song,
       id: identityChanged ? generateId(artist, title) : song.id,
       artist,
       title,
-      ...(country ? { country } : {}),
-      ...(language ? { language } : {}),
-      ...(override.year !== undefined ? { year: override.year } : {}),
     };
+    if (override.country === null) delete result.country;
+    else if (override.country !== undefined) result.country = override.country;
+    if (override.language === null) delete result.language;
+    else if (override.language !== undefined) result.language = override.language;
+    if (override.year !== undefined) result.year = override.year;
+    return result;
   });
 }

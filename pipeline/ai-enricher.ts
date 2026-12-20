@@ -33,12 +33,17 @@ export interface AiEnrichmentStats {
 }
 
 const SYSTEM_PROMPT = `You are a music metadata expert.
-You will receive a JSON array of songs with approximate artist/title from filenames.
-Your role is to get more data about each song and return a JSON array of the same length with songs with enriched metadata:
-- Even if there is only partial information given to you, like no artist and only title, take what you have,
-do your best to find what you can about that song and add what is missing. Year, country, language of each song must always be provided by you.
-- If there is no artist - find the best match to some generic name, like Traditional, Disney, Animation or so (it is important to be consistent here with grouping).
-- I don't want to hear from you that there is no metadata available for a song. You must do your best to find something, even if it's just a guess based on the title or partial artist name. Dig in, Internet is full of information, so you always can return something for every field.
+You will receive a JSON array of songs with approximate artist and title from filenames.
+Return a JSON array of the same length. Each element holds the enriched metadata of one song.
+
+GENERAL RULES:
+- Always use the Latin alphabet in "artist" and "title". Never return Cyrillic or other non-Latin scripts.
+  Write the Latin romanization of a non-Latin name or title: "Витас" → "Vitas", "Звезда" → "Zvezda".
+  If the input already has a Latin romanization, use the same romanization: "Vitas - Звезда (Zvezda)" → "Zvezda".
+- If the input has only partial information, such as a title without an artist, use what you have to identify the song. Add the missing data.
+- If there is no artist, use the best matching generic name, such as Traditional, Disney, or Animation. Use the same generic name for the same kind of song every time.
+- If you are uncertain about "year", "country", or "language", return null for that field. Never invent a value.
+- Always return one element for each input song. Never reply that metadata is not available.
 
 RESPONSE FORMAT:
 - Return ONLY a valid JSON array, no markdown, no explanation, no extra text.
@@ -53,15 +58,14 @@ FIELDS:
    - Use the most widely recognized form: "Freddie Mercury" not "Farrokh Bulsara"
    - For "feat." collaborations, keep both artists: "Beyoncé feat. Jay-Z"
    - For bands/duos, keep the full name: "Simon & Garfunkel" stays as is
+   - Write the artist in the Latin alphabet (see GENERAL RULES).
 
 2. "title" (string): Canonical song title.
    - Fix casing and punctuation: "dont stop believin" → "Don't Stop Believin'"
    - Remove karaoke/version suffixes that may remain: "(Karaoke Version)", "[Instrumental]"
    - Keep meaningful parenthetical content: "Bohemian Rhapsody" stays, "Is This Love (Bob Marley)" → "Is This Love"
    - Use original language title: Polish songs keep Polish titles, Swedish songs keep Swedish titles
-   - Always use the Latin alphabet in "artist" and "title". Never return Cyrillic or other non-Latin scripts.
-   - If a song title uses a non-Latin script, write the Latin romanization: "Звезда" → "Zvezda", "Солдат" → "Soldat"
-   - If the input filename already has a Latin romanization, use the same romanization: "Vitas - Звезда (Zvezda)" → "Zvezda"
+   - Write the title in the Latin alphabet (see GENERAL RULES). Use the Latin romanization of a non-Latin title.
 
 3. "year" (integer or null): Original FIRST release year.
    - This is the year the song was FIRST published/released as a single or on an album.
@@ -183,6 +187,35 @@ function validateResponse(raw: unknown, inputLength: number): AiEnrichmentResult
   }));
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_OUTPUT_TOKENS = 4096;
+const MAX_ATTEMPTS = 2;
+const RETRY_BASE_DELAY_MS = 1000;
+const ERROR_BODY_LIMIT = 200;
+
+type AiProvider = 'claude' | 'gemini';
+
+/** An HTTP error from an AI provider. The status decides if a retry can help. */
+class AiHttpError extends Error {
+  readonly status: number;
+
+  constructor(provider: AiProvider, status: number, body: string) {
+    super(`${provider} API error ${status}: ${body.slice(0, ERROR_BODY_LIMIT)}`);
+    this.name = 'AiHttpError';
+    this.status = status;
+  }
+}
+
+/** Read a nested value from parsed JSON without a type assertion on the whole response. */
+function readPath(value: unknown, path: Array<string | number>): unknown {
+  let current = value;
+  for (const key of path) {
+    if (typeof current !== 'object' || current === null) return undefined;
+    current = (current as Record<string | number, unknown>)[key];
+  }
+  return current;
+}
+
 async function callClaude(systemPrompt: string, userMessage: string): Promise<string> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY not set');
@@ -194,21 +227,19 @@ async function callClaude(systemPrompt: string, userMessage: string): Promise<st
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     body: JSON.stringify({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 2048,
+      max_tokens: MAX_OUTPUT_TOKENS,
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }],
     }),
   });
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Claude API error ${res.status}: ${body}`);
-  }
+  if (!res.ok) throw new AiHttpError('claude', res.status, await res.text());
 
-  const data = await res.json();
-  const text = data.content?.[0]?.text;
+  const data: unknown = await res.json();
+  const text = readPath(data, ['content', 0, 'text']);
   if (typeof text !== 'string') throw new Error('Unexpected Claude response format');
   return text;
 }
@@ -218,32 +249,31 @@ async function callGemini(systemPrompt: string, userMessage: string): Promise<st
   if (!apiKey) throw new Error('GEMINI_API_KEY not set');
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ parts: [{ text: userMessage }] }],
-        generationConfig: { responseMimeType: 'application/json' },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          maxOutputTokens: MAX_OUTPUT_TOKENS,
+        },
       }),
     },
   );
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Gemini API error ${res.status}: ${body}`);
-  }
+  if (!res.ok) throw new AiHttpError('gemini', res.status, await res.text());
 
-  const data = await res.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const data: unknown = await res.json();
+  const text = readPath(data, ['candidates', 0, 'content', 'parts', 0, 'text']);
   if (typeof text !== 'string') throw new Error('Unexpected Gemini response format');
   return text;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-type AiProvider = 'claude' | 'gemini';
 
 async function callAiProvider(
   provider: AiProvider,
@@ -273,6 +303,35 @@ function parseJsonFromResponse(text: string): unknown {
   throw new Error('Could not parse JSON array from AI response');
 }
 
+/**
+ * Retry rate limits (429), server errors (5xx), network errors, timeouts,
+ * and invalid responses. Fail at once on other HTTP errors, such as 400, 401, and 403.
+ */
+function isRetryable(error: unknown): boolean {
+  if (error instanceof AiHttpError) return error.status === 429 || error.status >= 500;
+  return true;
+}
+
+async function callWithRetry(
+  provider: AiProvider,
+  userMessage: string,
+  batchLength: number,
+): Promise<AiEnrichmentResult[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const text = await callAiProvider(provider, SYSTEM_PROMPT, userMessage);
+      const validated = validateResponse(parseJsonFromResponse(text), batchLength);
+      if (!validated) throw new Error('AI response has an invalid shape or length');
+      return validated;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`   ⚠️ ${provider} attempt ${attempt} failed: ${message}`);
+      if (attempt >= MAX_ATTEMPTS || !isRetryable(error)) throw error;
+      await sleep(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1));
+    }
+  }
+}
+
 async function enrichBatch(
   batch: AiEnrichmentInput[],
   primaryProvider: AiProvider,
@@ -280,39 +339,19 @@ async function enrichBatch(
 ): Promise<{ results: AiEnrichmentResult[]; provider: AiProvider }> {
   const userMessage = JSON.stringify(batch.map((s) => ({ artist: s.artist, title: s.title })));
 
-  // Try primary provider (with exponential backoff retries)
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt > 0) await sleep(1000 * Math.pow(2, attempt - 1));
-    try {
-      const text = await callAiProvider(primaryProvider, SYSTEM_PROMPT, userMessage);
-      const parsed = parseJsonFromResponse(text);
-      const validated = validateResponse(parsed, batch.length);
-      if (validated) return { results: validated, provider: primaryProvider };
-      // Invalid response shape — retry
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      console.warn(`   ⚠️ ${primaryProvider} attempt ${attempt + 1} failed: ${msg}`);
-    }
+  try {
+    return {
+      results: await callWithRetry(primaryProvider, userMessage, batch.length),
+      provider: primaryProvider,
+    };
+  } catch (error) {
+    if (!fallbackProvider) throw error;
   }
 
-  // Try fallback provider (with exponential backoff retries)
-  if (fallbackProvider) {
-    //TODO: code below is duplicated from above — could be refactored to a helper function to avoid repetition
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) await sleep(1000 * Math.pow(2, attempt - 1));
-      try {
-        const text = await callAiProvider(fallbackProvider, SYSTEM_PROMPT, userMessage);
-        const parsed = parseJsonFromResponse(text);
-        const validated = validateResponse(parsed, batch.length);
-        if (validated) return { results: validated, provider: fallbackProvider };
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        console.warn(`   ⚠️ ${fallbackProvider} attempt ${attempt + 1} failed: ${msg}`);
-      }
-    }
-  }
-
-  throw new Error('Both AI providers failed for batch');
+  return {
+    results: await callWithRetry(fallbackProvider, userMessage, batch.length),
+    provider: fallbackProvider,
+  };
 }
 
 function determinePrimaryProvider(): { primary: AiProvider; fallback: AiProvider | null } {
@@ -327,10 +366,18 @@ function determinePrimaryProvider(): { primary: AiProvider; fallback: AiProvider
   return { primary: 'gemini', fallback: null };
 }
 
+export interface AiEnrichmentOutcome {
+  /** One result for each input song, in input order. Failed batches hold the input data. */
+  results: AiEnrichmentResult[];
+  stats: AiEnrichmentStats;
+  /** Input indices of the songs in failed batches. */
+  failedIndices: Set<number>;
+}
+
 export async function enrichWithAi(
   songs: AiEnrichmentInput[],
   options?: { batchSize?: number },
-): Promise<{ results: AiEnrichmentResult[]; stats: AiEnrichmentStats }> {
+): Promise<AiEnrichmentOutcome> {
   const batchSize = options?.batchSize ?? 30;
   const { primary, fallback } = determinePrimaryProvider();
 
@@ -349,6 +396,7 @@ export async function enrichWithAi(
   };
 
   const allResults: AiEnrichmentResult[] = [];
+  const failedIndices = new Set<number>();
 
   // Minimum delay between batches to respect API rate limits (ms)
   const INTER_BATCH_DELAY_MS = 500;
@@ -372,12 +420,15 @@ export async function enrichWithAi(
       }
 
       console.log(`   Batch ${batchNum}/${stats.totalBatches}: ${results.length} songs enriched`);
-    } catch {
-      console.error(`   ❌ Batch ${batchNum}/${stats.totalBatches}: FAILED — using original data`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(
+        `   ❌ Batch ${batchNum}/${stats.totalBatches}: FAILED — using original data (${message})`,
+      );
       stats.failedBatches++;
 
-      // Fall back to original parsed data with null metadata
-      for (const song of batch) {
+      // Keep the original parsed data, so results stay aligned with the input
+      for (const [offset, song] of batch.entries()) {
         allResults.push({
           artist: song.artist,
           title: song.title,
@@ -385,10 +436,11 @@ export async function enrichWithAi(
           language: null,
           year: null,
         });
+        failedIndices.add(i + offset);
       }
       stats.skippedCount += batch.length;
     }
   }
 
-  return { results: allResults, stats };
+  return { results: allResults, stats, failedIndices };
 }

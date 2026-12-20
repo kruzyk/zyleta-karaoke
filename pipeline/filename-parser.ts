@@ -69,6 +69,9 @@ function parseFilename(filepath: string): ParsedSong {
 
     if (parts.length >= 3) {
       const firstIsNumber = /^\d+$/.test(parts[0]);
+      // Guard: the same minimum length applies to every part that becomes artist or title
+      const checkedParts = firstIsNumber ? parts.slice(1) : parts;
+      if (minLen > 0 && checkedParts.some((part) => part.length < minLen)) continue;
       if (firstIsNumber) {
         // "001 - Artist - Title" or "001- Artist- Title"
         return {
@@ -114,13 +117,17 @@ function parseFilename(filepath: string): ParsedSong {
 }
 
 /**
- * Clean artist name: collapse whitespace, strip surrounding quotes, trim.
+ * Clean artist name: collapse whitespace, strip quotes at string and word boundaries, trim.
  * Does NOT strip brackets — [Disney], [theatre] are valid artist labels.
  * Strips quotes so "Weird Al" Yankovic sorts under W, not under ".
+ * Keeps apostrophes inside a word (O'Connor, 5'nizza) and after a word (Guns N' Roses).
  */
 function cleanString(str: string): string {
   return str
-    .replace(/["'""'']/g, '')
+    .replace(/["\u201C\u201D\u201E\u00AB\u00BB]/g, '')
+    .replace(/(^|\s)['\u2018\u2019]([^'\u2018\u2019]*)['\u2018\u2019](?=\s|$)/g, '$1$2')
+    .replace(/(^|\s)['\u2018\u2019]+(?=\S)/g, '$1')
+    .replace(/(?<=\S)['\u2018\u2019]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

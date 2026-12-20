@@ -59,16 +59,10 @@ export const SongsArraySchema = z.array(SongSchema);
 export const ManualOverrideSchema = z.object({
   artist: z.string().optional(),
   title: z.string().optional(),
-  country: z.string().optional(),
-  language: z.string().optional(),
+  country: SongCountrySchema.nullable().optional(),
+  language: SongCountrySchema.nullable().optional(),
   year: z.number().int().optional(),
 });
-
-/** Top-level: Record<songId, override>. Keys starting with _ are metadata (ignored). */
-export const ManualOverridesSchema = z.record(
-  z.string(),
-  z.union([ManualOverrideSchema, z.string()]),
-);
 
 export type ManualOverride = z.infer<typeof ManualOverrideSchema>;
 
@@ -85,7 +79,7 @@ export function resetAiValidationFallbackCount(): void {
 }
 
 function warnOnCatch<T>(fallback: T, field: string) {
-  return (ctx: { error: z.ZodError; input: unknown }) => {
+  return (ctx: { error: { issues: Array<{ message: string }> }; input: unknown }) => {
     aiValidationFallbackCount++;
     const issues = ctx.error.issues.map((i) => i.message).join('; ');
     console.warn(
