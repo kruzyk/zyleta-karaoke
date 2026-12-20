@@ -59,6 +59,11 @@ describe('resolveBasePath', () => {
     expect(resolveBasePath('/stage')).toBe('/stage/');
     expect(resolveBasePath('/stage/')).toBe('/stage/');
   });
+
+  it('normalizes slash-only inputs to root slash', () => {
+    expect(resolveBasePath('/')).toBe('/');
+    expect(resolveBasePath('///')).toBe('/');
+  });
 });
 
 describe('buildStageRobotsTxt', () => {
@@ -109,10 +114,62 @@ describe('transformStageHtml', () => {
     expect(twice.match(/<meta name="robots"/g)).toHaveLength(1);
     expect(twice.match(/<meta name="googlebot"/g)).toHaveLength(1);
   });
+
+  it('removes canonical, JSON-LD, Open Graph, and Twitter tags including multi-line and reordered attributes', () => {
+    const html = `<html><head>
+    <title>Żyleta Karaoke</title>
+    <meta content="index, follow" name="robots" />
+    <meta name="googlebot" content="index" />
+    <meta
+      property="og:description"
+      content="Browse 5000+ karaoke songs."
+    />
+    <meta property="og:url" content="https://zyletakaraoke.pl" />
+    <meta
+      name="twitter:description"
+      content="Browse 5000+ karaoke songs."
+    />
+    <meta name="twitter:image" content="https://zyletakaraoke.pl/og-image.png" />
+    <link href="https://zyletakaraoke.pl" rel="canonical" />
+    <script type="application/ld+json">
+      { "url": "https://zyletakaraoke.pl" }
+    </script>
+  </head><body></body></html>`;
+
+    const result = transformStageHtml(html);
+
+    expect(result).toContain('<title>[STAGE] Żyleta Karaoke</title>');
+    expect(result.match(/<meta\b[^>]*name=["']robots["']/gi)).toHaveLength(1);
+    expect(result.match(/<meta\b[^>]*name=["']googlebot["']/gi)).toHaveLength(1);
+    expect(result).toContain(
+      '<meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai" />',
+    );
+    expect(result).toContain('<meta name="googlebot" content="noindex, nofollow" />');
+    expect(result).not.toMatch(/rel=["']canonical["']/i);
+    expect(result).not.toMatch(/application\/ld\+json/i);
+    expect(result).not.toMatch(/property=["']og:/i);
+    expect(result).not.toMatch(/name=["']twitter:/i);
+    expect(result).not.toContain('zyletakaraoke.pl');
+  });
+
+  it('removes all zyletakaraoke.pl references from the real project index.html', async () => {
+    const realHtml = await readFile(path.resolve(import.meta.dirname, 'index.html'), 'utf8');
+    const result = transformStageHtml(realHtml);
+
+    expect(result).toContain('<title>[STAGE] Żyleta Karaoke — Song List</title>');
+    expect(result).toContain('noindex, nofollow, noarchive, noai, noimageai');
+    expect(result).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />');
+    expect(result).toContain('<script type="module" src="/src/main.tsx"></script>');
+    expect(result).not.toMatch(/rel=["']canonical["']/i);
+    expect(result).not.toMatch(/application\/ld\+json/i);
+    expect(result).not.toMatch(/property=["']og:/i);
+    expect(result).not.toMatch(/name=["']twitter:/i);
+    expect(result).not.toContain('zyletakaraoke.pl');
+  });
 });
 
 describe('applyStageBundleFiles', () => {
-  it('overwrites robots.txt, deletes sitemap.xml, and removes CNAME when blank', async () => {
+  it('overwrites robots.txt, writes .nojekyll, deletes sitemap.xml, and removes CNAME when blank', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'stage-plugin-'));
     try {
       await writeFile(path.join(dir, 'robots.txt'), 'Allow: /\n');
@@ -123,6 +180,7 @@ describe('applyStageBundleFiles', () => {
 
       const robots = await readFile(path.join(dir, 'robots.txt'), 'utf8');
       expect(robots).toBe(buildStageRobotsTxt());
+      expect(await readFile(path.join(dir, '.nojekyll'), 'utf8')).toBe('');
       await expect(access(path.join(dir, 'sitemap.xml'))).rejects.toThrow();
       await expect(access(path.join(dir, 'CNAME'))).rejects.toThrow();
     } finally {
@@ -130,12 +188,13 @@ describe('applyStageBundleFiles', () => {
     }
   });
 
-  it('writes trimmed CNAME when set and tolerates missing optional files', async () => {
+  it('writes trimmed CNAME and .nojekyll when set and tolerates missing optional files', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'stage-plugin-'));
     try {
       await applyStageBundleFiles(dir, '  stage.zyletakaraoke.pl  ');
       const cname = await readFile(path.join(dir, 'CNAME'), 'utf8');
       expect(cname).toBe('stage.zyletakaraoke.pl\n');
+      expect(await readFile(path.join(dir, '.nojekyll'), 'utf8')).toBe('');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -148,6 +207,7 @@ describe('applyStageBundleFiles', () => {
 
       const robots = await readFile(path.join(dir, 'robots.txt'), 'utf8');
       expect(robots).toBe(buildStageRobotsTxt());
+      expect(await readFile(path.join(dir, '.nojekyll'), 'utf8')).toBe('');
       await expect(access(path.join(dir, 'sitemap.xml'))).rejects.toThrow();
       await expect(access(path.join(dir, 'CNAME'))).rejects.toThrow();
     } finally {
@@ -160,15 +220,20 @@ describe('applyStageBundleFiles', () => {
     'ZYLETAKARAOKE.PL.',
     'https://stage.zyletakaraoke.pl',
     'stage .zyletakaraoke.pl',
-  ])('rejects invalid VITE_STAGE_CNAME "%s" without writing CNAME', async (invalidCname) => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'stage-plugin-'));
-    try {
-      await expect(applyStageBundleFiles(dir, invalidCname)).rejects.toThrow();
-      await expect(access(path.join(dir, 'CNAME'))).rejects.toThrow();
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
+  ])(
+    'rejects invalid VITE_STAGE_CNAME "%s" without writing CNAME, .nojekyll, or robots.txt',
+    async (invalidCname) => {
+      const dir = await mkdtemp(path.join(tmpdir(), 'stage-plugin-'));
+      try {
+        await expect(applyStageBundleFiles(dir, invalidCname)).rejects.toThrow();
+        await expect(access(path.join(dir, 'CNAME'))).rejects.toThrow();
+        await expect(access(path.join(dir, '.nojekyll'))).rejects.toThrow();
+        await expect(access(path.join(dir, 'robots.txt'))).rejects.toThrow();
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe('createStagePlugin', () => {

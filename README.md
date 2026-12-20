@@ -100,7 +100,7 @@ Double-click `wymus-pelna-aktualizacje.bat`. Does the same as a regular update, 
 
 ## GitHub Actions
 
-The project uses three workflows:
+The project uses four workflows:
 
 ### 1. Process Song List (`update-songs.yml`)
 
@@ -205,6 +205,27 @@ References: [Dependabot security updates](https://docs.github.com/en/code-securi
 [Dependabot metadata](https://github.com/dependabot/fetch-metadata),
 and [token event restrictions](https://docs.github.com/en/actions/concepts/security/github_token).
 
+### 4. Deploy Stage (`deploy-stage.yml`)
+
+This workflow builds the `stage` bundle and publishes it to `https://stage.zyletakaraoke.pl` through `kruzyk/zyleta-karaoke-stage`.
+
+Two explicit triggers start this workflow:
+
+- Pull requests against `master` that carry the `deploy-stage` label (`labeled`, `synchronize`, and `reopened` events).
+- Manual `workflow_dispatch` runs from the GitHub Actions UI on any branch.
+
+The workflow rejects pull requests from external forks.
+It runs a pull request deployment only when the head repository matches `kruzyk/zyleta-karaoke`.
+The workflow does not pass `CONFIGCAT_SDK_KEY` or `VITE_CONFIGCAT_SDK_KEY`.
+The `stage` site uses the static feature flag defaults from `src/config.ts`.
+
+Before the workflow publishes `dist/` to branch `gh-pages`, `.github/scripts/verify-stage-dist.cjs` checks the bundle:
+
+- `dist/CNAME` equals `stage.zyletakaraoke.pl`.
+- `dist/.nojekyll` exists and `dist/sitemap.xml` does not exist.
+- `dist/robots.txt` contains `Disallow: /` and omits `Allow: /` and `Sitemap:`.
+- `dist/index.html` contains `[STAGE] ` and `noindex`, and omits `canonical`, `application/ld+json`, and `zyletakaraoke.pl`.
+
 ## Feature Flags (ConfigCat)
 
 Feature flags allow toggling functionality without code changes or redeployment.
@@ -283,6 +304,35 @@ One-time setup:
 4. Update `siteUrl` in `src/config.ts`
 5. Update URLs in `index.html` (OG tags, canonical, JSON-LD)
 6. Enable HTTPS in GitHub Pages settings
+
+### Stage Environment (`stage.zyletakaraoke.pl`)
+
+Complete these one-time steps to publish `stage` builds to `https://stage.zyletakaraoke.pl`.
+
+1. Create an empty public repository named `kruzyk/zyleta-karaoke-stage` on GitHub.
+2. Generate one Ed25519 SSH key pair on your computer:
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C "zyleta-karaoke-stage-deploy" -f /tmp/stage_deploy_key
+   ```
+3. Open `kruzyk/zyleta-karaoke-stage`, select **Settings**, **Deploy keys**, and **Add deploy key**.
+   Paste `/tmp/stage_deploy_key.pub` and enable **Allow write access**.
+4. Open `kruzyk/zyleta-karaoke`, select **Settings**, **Secrets and variables**, **Actions**, and **New repository secret**.
+   Name the secret `STAGE_DEPLOY_KEY` and paste the full contents of `/tmp/stage_deploy_key`.
+5. Delete both local key files from your computer:
+   ```bash
+   rm -f /tmp/stage_deploy_key /tmp/stage_deploy_key.pub
+   ```
+   GitHub Actions now publishes the `stage` site from any device without a local key.
+6. Optional: open `kruzyk/zyleta-karaoke`, select **Issues**, **Labels**, and create the `deploy-stage` label for pull request deployments.
+7. Open the DNS panel for `zyletakaraoke.pl` and add one `CNAME` record with Host `stage` and Target `kruzyk.github.io`.
+   Keep all root `zyletakaraoke.pl` DNS records unchanged.
+8. Run the first deployment to create branch `gh-pages` on `kruzyk/zyleta-karaoke-stage`.
+   Open **Actions**, select **Deploy Stage**, and click **Run workflow**, or add the `deploy-stage` label to a pull request.
+9. Open `kruzyk/zyleta-karaoke-stage`, select **Settings**, and open **Pages**.
+   Set Source to **Deploy from a branch**, select branch `gh-pages` and folder `/ (root)`, and save.
+   Enter `stage.zyletakaraoke.pl` in Custom domain, wait for DNS checks to pass, and enable **Enforce HTTPS**.
+10. Open `https://stage.zyletakaraoke.pl` in a browser.
+    Check that the amber `STAGE` banner appears and `https://stage.zyletakaraoke.pl/robots.txt` shows `Disallow: /`.
 
 ## Project Structure
 

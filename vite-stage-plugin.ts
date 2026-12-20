@@ -65,6 +65,14 @@ export function buildStageRobotsTxt(): string {
   return `${agents.map((agent) => `User-agent: ${agent}\nDisallow: /`).join('\n\n')}\n`;
 }
 
+const STAGE_HTML_REMOVAL_PATTERNS: readonly RegExp[] = [
+  /[ \t]*<link\b[^>]*\brel\s*=\s*(?:"(?:[^"]*\s)?canonical(?:\s[^"]*)?"|'(?:[^']*\s)?canonical(?:\s[^']*)?'|canonical(?=[\s/>]))[^>]*\/?>[ \t]*\r?\n?/gi,
+  /[ \t]*<script\b[^>]*\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json(?=[\s/>]))[^>]*>[\s\S]*?<\/script\s*>[ \t]*\r?\n?/gi,
+  /[ \t]*<meta\b[^>]*\bproperty\s*=\s*(?:"og:[^"]*"|'og:[^']*'|og:[^\s/>]+)[^>]*\/?>[ \t]*\r?\n?/gi,
+  /[ \t]*<meta\b[^>]*\bname\s*=\s*(?:"twitter:[^"]*"|'twitter:[^']*'|twitter:[^\s/>]+)[^>]*\/?>[ \t]*\r?\n?/gi,
+  /[ \t]*<meta\b[^>]*\bname\s*=\s*(?:"(?:robots|googlebot)"|'(?:robots|googlebot)'|(?:robots|googlebot)(?=[\s/>]))[^>]*\/?>[ \t]*\r?\n?/gi,
+];
+
 export function transformStageHtml(html: string): string {
   let output = html.replace(
     /<title([^>]*)>([\s\S]*?)<\/title>/i,
@@ -76,20 +84,17 @@ export function transformStageHtml(html: string): string {
     },
   );
 
-  const metaTags: string[] = [];
-  if (!output.includes(STAGE_ROBOTS_META)) {
-    metaTags.push(STAGE_ROBOTS_META);
-  }
-  if (!output.includes(STAGE_GOOGLEBOT_META)) {
-    metaTags.push(STAGE_GOOGLEBOT_META);
+  for (const pattern of STAGE_HTML_REMOVAL_PATTERNS) {
+    output = output.replace(pattern, '');
   }
 
-  if (metaTags.length > 0) {
-    output = output.replace(/([ \t]*)(<\/head>)/i, (_, indent: string, closingTag: string) => {
-      const block = metaTags.map((tag) => `${indent}  ${tag}`).join('\n');
-      return `${block}\n${indent}${closingTag}`;
-    });
-  }
+  output = output.replace(/(\r?\n){3,}/g, '\n\n');
+
+  const metaTags = [STAGE_ROBOTS_META, STAGE_GOOGLEBOT_META];
+  output = output.replace(/([ \t]*)(<\/head>)/i, (_, indent: string, closingTag: string) => {
+    const block = metaTags.map((tag) => `${indent}  ${tag}`).join('\n');
+    return `${block}\n${indent}${closingTag}`;
+  });
 
   return output;
 }
@@ -106,6 +111,7 @@ export async function applyStageBundleFiles(
   }
 
   await writeFile(path.join(outDir, 'robots.txt'), buildStageRobotsTxt(), 'utf8');
+  await writeFile(path.join(outDir, '.nojekyll'), '', 'utf8');
   await rm(path.join(outDir, 'sitemap.xml'), { force: true });
 
   if (stageCname) {
