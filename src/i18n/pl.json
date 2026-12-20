@@ -22,6 +22,10 @@
     "sortLabel": "Sortuj wg",
     "ariaLabel": "Lista piosenek"
   },
+  "songs": {
+    "loadError": "Nie udało się załadować listy piosenek.",
+    "retry": "Spróbuj ponownie"
+  },
   "filter": {
     "ariaLabel": "Filtruj piosenki",
     "mainLabel": "Kategorie",
@@ -63,6 +67,11 @@
     "emptyState": "Twoja lista jest pusta.\nDodaj piosenki przyciskiem +.",
     "closePanel": "Zamknij listę",
     "openList": "Otwórz listę ({{count}} piosenek)"
+  },
+  "error": {
+    "title": "Coś poszło nie tak",
+    "description": "Wystąpił nieoczekiwany błąd. Odśwież stronę, aby spróbować ponownie.",
+    "reload": "Odśwież stronę"
   },
   "footer": {
     "copyright": "© {{year}} Żyleta Karaoke. Wszelkie prawa zastrzeżone.",

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useWishlist } from '../useWishlist';
+import { clampFabPosition, FAB_H, FAB_W, useWishlist } from '../useWishlist';
 
 function mockLocalStorage() {
   const store = new Map<string, string>();
@@ -15,6 +15,8 @@ function mockLocalStorage() {
     configurable: true,
     value: storage,
   });
+
+  return storage;
 }
 
 function TestHarness() {
@@ -83,7 +85,7 @@ describe('useWishlist', () => {
     await waitFor(() => expect(screen.getByTestId('position')).toHaveTextContent('930,134'));
   });
 
-  it('keeps the existing mobile default position', async () => {
+  it('places the first wishlist button inside the mobile viewport', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
 
@@ -92,6 +94,92 @@ describe('useWishlist', () => {
     fireEvent.click(screen.getByText('toggle'));
 
     expect(screen.getByTestId('count')).toHaveTextContent('1');
-    await waitFor(() => expect(screen.getByTestId('position')).toHaveTextContent('318,772'));
+    await waitFor(() => expect(screen.getByTestId('position')).toHaveTextContent('274,774'));
+  });
+
+  it('restores a saved wishlist and clamps a saved FAB position', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    localStorage.setItem('zyleta-wishlist', JSON.stringify(['a', 'b']));
+    localStorage.setItem('zyleta-wishlist-fab', JSON.stringify({ x: 380, y: 840 }));
+
+    render(<TestHarness />);
+
+    expect(screen.getByTestId('count')).toHaveTextContent('2');
+    expect(screen.getByTestId('position')).toHaveTextContent('290,790');
+  });
+
+  it('re-clamps the FAB position when the viewport shrinks', () => {
+    localStorage.setItem('zyleta-wishlist-fab', JSON.stringify({ x: 1200, y: 800 }));
+    render(<TestHarness />);
+    expect(screen.getByTestId('position')).toHaveTextContent('1200,800');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+
+    expect(screen.getByTestId('position')).toHaveTextContent('290,790');
+  });
+
+  it('removes the resize listener on unmount', () => {
+    const removeListener = vi.spyOn(window, 'removeEventListener');
+    const { unmount } = render(<TestHarness />);
+
+    unmount();
+
+    expect(removeListener).toHaveBeenCalledWith('resize', expect.any(Function));
+  });
+});
+
+describe('useWishlist — restricted storage', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('starts and toggles songs when storage access throws SecurityError', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Storage is blocked.', 'SecurityError');
+      },
+    });
+
+    render(<TestHarness />);
+    fireEvent.click(screen.getByText('toggle'));
+
+    expect(screen.getByTestId('count')).toHaveTextContent('1');
+    expect(screen.getByTestId('position')).toHaveTextContent('274,774');
+  });
+
+  it('keeps toggling songs when storage writes throw QuotaExceededError', () => {
+    const storage = mockLocalStorage();
+    storage.setItem.mockImplementation(() => {
+      throw new DOMException('Storage is full.', 'QuotaExceededError');
+    });
+
+    render(<TestHarness />);
+    fireEvent.click(screen.getByText('toggle'));
+
+    expect(screen.getByTestId('count')).toHaveTextContent('1');
+  });
+});
+
+describe('clampFabPosition', () => {
+  it('clamps mobile coordinates to the viewport minus the FAB size', () => {
+    expect(clampFabPosition(500, 900, 390, 844)).toEqual({ x: 390 - FAB_W, y: 844 - FAB_H });
+    expect(clampFabPosition(-20, -5, 390, 844)).toEqual({ x: 0, y: 0 });
+    expect(clampFabPosition(100, 200, 390, 844)).toEqual({ x: 100, y: 200 });
+  });
+
+  it('uses the real FAB size of 100 by 54 pixels', () => {
+    expect(FAB_W).toBe(100);
+    expect(FAB_H).toBe(54);
   });
 });

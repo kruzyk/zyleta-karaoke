@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header/Header';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { StageBanner } from '@/components/common/StageBanner';
 import { SearchBar } from '@/components/SearchBar/SearchBar';
 import { FilterChips } from '@/components/FilterChips/FilterChips';
@@ -14,10 +15,10 @@ import { useDisplaySongs } from '@/hooks/useDisplaySongs';
 import { useWishlist } from '@/hooks/useWishlist';
 import styles from './App.module.css';
 
-export default function App() {
+function AppContent() {
   const { t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
-  const { songs, allSongs, isLoading, sortField, setSortField } = useSongs();
+  const { songs, allSongs, isLoading, error, retry, sortField, setSortField } = useSongs();
   const featureFlags = useFeatureFlags();
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isToolbarHidden, setIsToolbarHidden] = useState(false);
@@ -46,38 +47,49 @@ export default function App() {
       <Header theme={theme} onToggleTheme={toggleTheme} />
 
       <main id="main-content" className={styles.main}>
-        <div className={styles.content}>
-          <div className={`${styles.toolbar}${isToolbarHidden ? ` ${styles.toolbarHidden}` : ''}`}>
-            <SearchBar
-              query={search.query}
-              onChange={search.setQuery}
-              resultCount={displaySongs.length}
-              totalCount={filteredSongs.length}
-              isSearching={search.isSearching}
-            />
-            <FilterChips
-              activeMain={filter.main}
-              activeDecade={filter.decade}
-              activeCountry={filter.country}
-              availableCountries={availableCountries}
-              availableDecades={availableDecades}
-              featureFlags={featureFlags}
-              onMainChange={setMainFilter}
-              onDecadeChange={setDecadeFilter}
-              onCountryChange={setCountryFilter}
+        {error ? (
+          <div className={styles.loadError} role="alert">
+            <p className={styles.loadErrorText}>{t(error)}</p>
+            <button type="button" className={styles.retryButton} onClick={retry}>
+              {t('songs.retry')}
+            </button>
+          </div>
+        ) : (
+          <div className={styles.content}>
+            <div
+              className={`${styles.toolbar}${isToolbarHidden ? ` ${styles.toolbarHidden}` : ''}`}
+            >
+              <SearchBar
+                query={search.query}
+                onChange={search.setQuery}
+                resultCount={displaySongs.length}
+                totalCount={filteredSongs.length}
+                isSearching={search.isSearching}
+              />
+              <FilterChips
+                activeMain={filter.main}
+                activeDecade={filter.decade}
+                activeCountry={filter.country}
+                availableCountries={availableCountries}
+                availableDecades={availableDecades}
+                featureFlags={featureFlags}
+                onMainChange={setMainFilter}
+                onDecadeChange={setDecadeFilter}
+                onCountryChange={setCountryFilter}
+              />
+            </div>
+            <SongList
+              songs={displaySongs}
+              isLoading={isLoading}
+              sortField={sortField}
+              onSortChange={setSortField}
+              wishlistedIds={featureFlags.wishlist ? wishlistedIds : undefined}
+              onToggleWishlist={featureFlags.wishlist ? toggleSong : undefined}
+              isToolbarHidden={isToolbarHidden}
+              onScrollHide={handleScrollHide}
             />
           </div>
-          <SongList
-            songs={displaySongs}
-            isLoading={isLoading}
-            sortField={sortField}
-            onSortChange={setSortField}
-            wishlistedIds={featureFlags.wishlist ? wishlistedIds : undefined}
-            onToggleWishlist={featureFlags.wishlist ? toggleSong : undefined}
-            isToolbarHidden={isToolbarHidden}
-            onScrollHide={handleScrollHide}
-          />
-        </div>
+        )}
       </main>
 
       {featureFlags.wishlist && (
@@ -102,5 +114,13 @@ export default function App() {
         </>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   );
 }

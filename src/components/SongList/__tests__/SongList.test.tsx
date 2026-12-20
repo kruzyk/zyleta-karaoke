@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { SongList } from '../SongList';
 import type { Song } from '@/types/song';
@@ -185,5 +185,72 @@ describe('SongList — virtualizer configuration', () => {
 
     const options = vi.mocked(useVirtualizer).mock.calls[0][0];
     expect(options.overscan).toBe(5);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe('SongList — scroll listener attachment', () => {
+  function scrollListTo(scrollTop: number) {
+    const list = screen.getByRole('list', { name: 'songList.ariaLabel' });
+    Object.defineProperty(list, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: scrollTop,
+    });
+    fireEvent.scroll(list);
+  }
+
+  it('attaches the scroll listener after the list replaces the loading state', () => {
+    const onScrollHide = vi.fn();
+    const songs = makeSongsForLetter('A', 25);
+    const { rerender } = render(
+      <SongList
+        songs={[]}
+        isLoading={true}
+        sortField="artist"
+        onSortChange={vi.fn()}
+        onScrollHide={onScrollHide}
+      />,
+    );
+
+    rerender(
+      <SongList
+        songs={songs}
+        isLoading={false}
+        sortField="artist"
+        onSortChange={vi.fn()}
+        onScrollHide={onScrollHide}
+      />,
+    );
+    scrollListTo(200);
+
+    expect(onScrollHide).toHaveBeenCalledWith(true);
+  });
+
+  it('attaches the scroll listener after an empty result becomes a list', () => {
+    const onScrollHide = vi.fn();
+    const songs = makeSongsForLetter('A', 25);
+    const { rerender } = render(
+      <SongList
+        songs={[]}
+        isLoading={false}
+        sortField="artist"
+        onSortChange={vi.fn()}
+        onScrollHide={onScrollHide}
+      />,
+    );
+
+    rerender(
+      <SongList
+        songs={songs}
+        isLoading={false}
+        sortField="artist"
+        onSortChange={vi.fn()}
+        onScrollHide={onScrollHide}
+      />,
+    );
+    scrollListTo(200);
+
+    expect(onScrollHide).toHaveBeenCalledWith(true);
   });
 });

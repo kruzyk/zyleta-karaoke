@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { clampFabPosition } from '@/hooks/useWishlist';
 import styles from './WishlistFAB.module.css';
 
 interface WishlistFABProps {
@@ -10,12 +11,11 @@ interface WishlistFABProps {
 }
 
 const DRAG_THRESHOLD = 5;
-const FAB_W = 100;
-const FAB_H = 54;
 
 export function WishlistFAB({ count, position, onOpen, onPositionChange }: WishlistFABProps) {
   const { t } = useTranslation();
   const isDraggingRef = useRef(false);
+  const wasDraggingRef = useRef(false);
   const startPointerRef = useRef({ x: 0, y: 0 });
   const startPositionRef = useRef({ x: 0, y: 0 });
   const currentPositionRef = useRef({ x: position.x, y: position.y });
@@ -24,17 +24,9 @@ export function WishlistFAB({ count, position, onOpen, onPositionChange }: Wishl
     currentPositionRef.current = { x: position.x, y: position.y };
   }, [position.x, position.y]);
 
-  const clamp = useCallback((x: number, y: number) => {
-    const maxX = window.innerWidth - FAB_W;
-    const maxY = window.innerHeight - FAB_H;
-    return {
-      x: Math.max(0, Math.min(x, maxX)),
-      y: Math.max(0, Math.min(y, maxY)),
-    };
-  }, []);
-
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
     isDraggingRef.current = false;
+    wasDraggingRef.current = false;
     startPointerRef.current = { x: e.clientX, y: e.clientY };
     startPositionRef.current = {
       x: currentPositionRef.current.x,
@@ -43,48 +35,44 @@ export function WishlistFAB({ count, position, onOpen, onPositionChange }: Wishl
     e.currentTarget.setPointerCapture(e.pointerId);
   }, []);
 
-  const handlePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (e.buttons === 0) return;
-      const dx = e.clientX - startPointerRef.current.x;
-      const dy = e.clientY - startPointerRef.current.y;
-      if (!isDraggingRef.current && Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
-        isDraggingRef.current = true;
-      }
-      if (isDraggingRef.current) {
-        const clamped = clamp(startPositionRef.current.x + dx, startPositionRef.current.y + dy);
-        currentPositionRef.current = clamped;
-        const el = e.currentTarget;
-        el.style.left = `${clamped.x}px`;
-        el.style.top = `${clamped.y}px`;
-      }
-    },
-    [clamp],
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      const clamped = clamp(currentPositionRef.current.x, currentPositionRef.current.y);
-      if (
-        clamped.x !== currentPositionRef.current.x ||
-        clamped.y !== currentPositionRef.current.y
-      ) {
-        currentPositionRef.current = clamped;
-        onPositionChange(clamped.x, clamped.y);
-      }
-    };
-    window.addEventListener('resize', handleResize, { passive: true });
-    return () => window.removeEventListener('resize', handleResize);
-  }, [clamp, onPositionChange]);
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.buttons === 0) return;
+    const dx = e.clientX - startPointerRef.current.x;
+    const dy = e.clientY - startPointerRef.current.y;
+    if (!isDraggingRef.current && Math.sqrt(dx * dx + dy * dy) > DRAG_THRESHOLD) {
+      isDraggingRef.current = true;
+    }
+    if (isDraggingRef.current) {
+      const clamped = clampFabPosition(
+        startPositionRef.current.x + dx,
+        startPositionRef.current.y + dy,
+        window.innerWidth,
+        window.innerHeight,
+      );
+      currentPositionRef.current = clamped;
+      const el = e.currentTarget;
+      el.style.left = `${clamped.x}px`;
+      el.style.top = `${clamped.y}px`;
+    }
+  }, []);
 
   const handlePointerUp = useCallback(() => {
     if (isDraggingRef.current) {
+      wasDraggingRef.current = true;
       onPositionChange(currentPositionRef.current.x, currentPositionRef.current.y);
-    } else {
-      onOpen();
     }
     isDraggingRef.current = false;
-  }, [onOpen, onPositionChange]);
+  }, [onPositionChange]);
+
+  // The native click event covers pointer, Enter, and Space activation.
+  // A drag ends with a click on the same button. Skip that one click.
+  const handleClick = useCallback(() => {
+    if (wasDraggingRef.current) {
+      wasDraggingRef.current = false;
+      return;
+    }
+    onOpen();
+  }, [onOpen]);
 
   return (
     <button
@@ -93,6 +81,7 @@ export function WishlistFAB({ count, position, onOpen, onPositionChange }: Wishl
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onClick={handleClick}
       aria-label={t('wishlist.openList', { count })}
       type="button"
     >

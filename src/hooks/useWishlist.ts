@@ -1,10 +1,11 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { safeGetItem, safeSetItem } from '@/utils/storage';
 
 const WISHLIST_KEY = 'zyleta-wishlist';
 const FAB_KEY = 'zyleta-wishlist-fab';
 
-const LEGACY_MOBILE_FAB_SIZE = 56;
-const FAB_WIDTH = 100;
+export const FAB_W = 100;
+export const FAB_H = 54;
 const FAB_GAP = 16;
 const DESKTOP_MIN_WIDTH = 900;
 const TOOLBAR_X_RATIO = 0.75;
@@ -24,18 +25,27 @@ interface WishlistActions {
   saveFabPosition: (x: number, y: number) => void;
 }
 
-function clampToViewport(x: number, y: number): FabPosition {
+export function clampFabPosition(
+  x: number,
+  y: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): FabPosition {
   return {
-    x: Math.max(0, Math.min(x, window.innerWidth - LEGACY_MOBILE_FAB_SIZE)),
-    y: Math.max(0, Math.min(y, window.innerHeight - LEGACY_MOBILE_FAB_SIZE)),
+    x: Math.max(0, Math.min(x, viewportWidth - FAB_W)),
+    y: Math.max(0, Math.min(y, viewportHeight - FAB_H)),
   };
 }
 
+function clampToViewport(x: number, y: number): FabPosition {
+  return clampFabPosition(x, y, window.innerWidth, window.innerHeight);
+}
+
 function getDefaultFabPosition(): FabPosition {
-  const fallback = {
-    x: window.innerWidth - LEGACY_MOBILE_FAB_SIZE - FAB_GAP,
-    y: window.innerHeight - LEGACY_MOBILE_FAB_SIZE - FAB_GAP,
-  };
+  const fallback = clampToViewport(
+    window.innerWidth - FAB_W - FAB_GAP,
+    window.innerHeight - FAB_H - FAB_GAP,
+  );
 
   if (window.innerWidth < DESKTOP_MIN_WIDTH) return fallback;
 
@@ -44,14 +54,14 @@ function getDefaultFabPosition(): FabPosition {
 
   const rect = toolbar.getBoundingClientRect();
   return clampToViewport(
-    rect.left + rect.width * TOOLBAR_X_RATIO - FAB_WIDTH / 2,
+    rect.left + rect.width * TOOLBAR_X_RATIO - FAB_W / 2,
     rect.top - TOOLBAR_Y_OFFSET,
   );
 }
 
 function readWishlist(): string[] {
   try {
-    const stored = localStorage.getItem(WISHLIST_KEY);
+    const stored = safeGetItem(WISHLIST_KEY);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
@@ -63,7 +73,7 @@ function readWishlist(): string[] {
 
 function readFabPosition(): FabPosition {
   try {
-    const stored = localStorage.getItem(FAB_KEY);
+    const stored = safeGetItem(FAB_KEY);
     if (!stored) return getDefaultFabPosition();
     const parsed: unknown = JSON.parse(stored);
     if (
@@ -84,12 +94,24 @@ function readFabPosition(): FabPosition {
 
 export function useWishlist(): WishlistActions {
   const [wishlistedIds, setWishlistedIds] = useState<string[]>(readWishlist);
-  const hasSavedFabPositionRef = useRef(localStorage.getItem(FAB_KEY) !== null);
+  const hasSavedFabPositionRef = useRef(safeGetItem(FAB_KEY) !== null);
   const [fabPosition, setFabPosition] = useState<FabPosition>(readFabPosition);
 
   useEffect(() => {
-    localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlistedIds));
+    safeSetItem(WISHLIST_KEY, JSON.stringify(wishlistedIds));
   }, [wishlistedIds]);
+
+  // Keep the button inside the viewport after a resize or an orientation change.
+  useEffect(() => {
+    const handleResize = () => {
+      setFabPosition((prev) => {
+        const clamped = clampToViewport(prev.x, prev.y);
+        return clamped.x === prev.x && clamped.y === prev.y ? prev : clamped;
+      });
+    };
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const toggleSong = useCallback((id: string) => {
     setWishlistedIds((prev) => {
@@ -113,7 +135,7 @@ export function useWishlist(): WishlistActions {
     const clamped = clampToViewport(x, y);
     setFabPosition(clamped);
     hasSavedFabPositionRef.current = true;
-    localStorage.setItem(FAB_KEY, JSON.stringify(clamped));
+    safeSetItem(FAB_KEY, JSON.stringify(clamped));
   }, []);
 
   return { wishlistedIds, toggleSong, removeSong, clearAll, fabPosition, saveFabPosition };

@@ -22,6 +22,10 @@
     "sortLabel": "Sort by",
     "ariaLabel": "Song list"
   },
+  "songs": {
+    "loadError": "The app could not load the song list.",
+    "retry": "Try again"
+  },
   "filter": {
     "ariaLabel": "Filter songs",
     "mainLabel": "Categories",
@@ -63,6 +67,11 @@
     "emptyState": "Your list is empty.\nAdd songs using the + button.",
     "closePanel": "Close list",
     "openList": "Open wishlist ({{count}} songs)"
+  },
+  "error": {
+    "title": "An error occurred",
+    "description": "An unexpected error stopped the app. Reload the page to try again.",
+    "reload": "Reload page"
   },
   "footer": {
     "copyright": "© {{year}} Żyleta Karaoke. All rights reserved.",

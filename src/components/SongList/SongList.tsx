@@ -35,6 +35,9 @@ export function SongList({
 
   const [showBackToTop, setShowBackToTop] = useState(false);
 
+  // The scroll container exists only when the list has rows.
+  const hasScrollableList = !isLoading && songs.length > 0;
+
   useEffect(() => {
     if (parentRef.current) {
       parentRef.current.scrollTop = 0;
@@ -66,7 +69,7 @@ export function SongList({
     };
     el.addEventListener('scroll', handleScroll, { passive: true });
     return () => el.removeEventListener('scroll', handleScroll);
-  }, [onScrollHide]);
+  }, [onScrollHide, hasScrollableList]);
 
   const scrollToTop = () => {
     parentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });

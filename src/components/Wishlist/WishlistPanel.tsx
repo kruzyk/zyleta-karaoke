@@ -12,6 +12,13 @@ interface WishlistPanelProps {
   onClearAll: () => void;
 }
 
+// The CSS closing animation lasts less than this time.
+const CLOSE_FALLBACK_MS = 350;
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
 export function WishlistPanel({
   isOpen,
   onClose,
@@ -24,25 +31,48 @@ export function WishlistPanel({
   const [isClosing, setIsClosing] = useState(false);
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const prevIsOpenRef = useRef(isOpen);
   const prevIsOpen = prevIsOpenRef.current;
   prevIsOpenRef.current = isOpen;
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   if (isOpen && !isMounted) setIsMounted(true);
   if (!prevIsOpen && isOpen && isClosing) setIsClosing(false); // re-opened while closing animation played
-  if (!isOpen && isMounted && !isClosing) setIsClosing(true);
+  if (!isOpen && isMounted && !isClosing) {
+    if (prefersReducedMotion()) setIsMounted(false);
+    else setIsClosing(true);
+  }
 
-  const handleClose = useCallback(() => {
-    setIsClosing(true);
+  const finishClose = useCallback(() => {
+    setIsMounted(false);
+    setIsClosing(false);
+    onCloseRef.current();
   }, []);
 
-  const handleAnimationEnd = useCallback(() => {
-    if (isClosing) {
-      setIsMounted(false);
-      setIsClosing(false);
-      onClose();
-    }
-  }, [isClosing, onClose]);
+  const handleClose = useCallback(() => {
+    if (prefersReducedMotion()) finishClose();
+    else setIsClosing(true);
+  }, [finishClose]);
+
+  const handleAnimationEnd = useCallback(
+    (e: React.AnimationEvent<HTMLDivElement>) => {
+      // Ignore animations that bubble up from child elements.
+      if (e.target !== e.currentTarget) return;
+      if (isClosing) finishClose();
+    },
+    [isClosing, finishClose],
+  );
+
+  // Close the panel if the browser never fires animationend.
+  useEffect(() => {
+    if (!isClosing) return;
+    const timer = window.setTimeout(finishClose, CLOSE_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [isClosing, finishClose]);
 
   const handleClearAll = useCallback(() => {
     const confirmed = window.confirm(t('wishlist.clearAllConfirm'));

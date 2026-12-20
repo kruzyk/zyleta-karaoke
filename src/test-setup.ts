@@ -6,3 +6,12 @@ if (typeof Element !== 'undefined') {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
 }
+
+// jsdom does not implement AnimationEvent. Without it, React listens for the
+// prefixed event name and `fireEvent.animationEnd` does not reach React handlers.
+if (typeof window !== 'undefined' && !('AnimationEvent' in window)) {
+  Object.defineProperty(window, 'AnimationEvent', {
+    configurable: true,
+    value: class AnimationEvent extends Event {},
+  });
+}
