@@ -19,6 +19,10 @@
  *     The next run retries these songs.
  *   - In --force mode, a failed AI batch restores the cached song (same ID, same metadata).
  *   - The script exits with code 1 when every AI batch fails.
+ *
+ * ID stability:
+ *   - A song keeps its saved ID when its artist and title stay the same. This holds in --force
+ *     mode too. Users store song IDs in their wishlists, so a changed ID deletes a saved song.
  */
 
 import fs from 'node:fs/promises';
@@ -234,7 +238,7 @@ async function main() {
     );
     report.aiStats = stats;
 
-    const built = buildEnrichedSongs(songsToEnrich, results, failedIndices, plan.index);
+    const built = buildEnrichedSongs(songsToEnrich, results, failedIndices, plan.index, overrides);
     enrichedSongs = built.songs;
     report.restoredCount = built.restoredCount;
 
@@ -263,7 +267,7 @@ async function main() {
 
   // Overrides run before deduplication, so an overridden song can merge with its twin.
   const allSongs = [...plan.keptSongs, ...enrichedSongs];
-  const dedupResult = finalizeSongs(allSongs, overrides);
+  const dedupResult = finalizeSongs(allSongs, overrides, existingSongs);
   const songs = dedupResult.songs;
   report.duplicatesRemoved = dedupResult.duplicateGroups;
   report.duplicateRemovedCount = dedupResult.totalRemoved;
@@ -435,14 +439,28 @@ export function planEnrichment(
 }
 
 /**
+ * A cached song keeps its ID when the AI names the same song again.
+ * It also keeps its ID when a manual override uses that ID as its key.
+ */
+function keepsCachedId(
+  cached: Song,
+  result: AiEnrichmentResult,
+  overrides: Record<string, ManualOverride>,
+): boolean {
+  return songKey(cached) === songKey(result) || Object.hasOwn(overrides, cached.id);
+}
+
+/**
  * Turn AI results into songs.
  * A failed song restores its cached record. A failed new song becomes a placeholder.
+ * A successful song keeps the ID of its cached song, so a forced run does not change saved IDs.
  */
 export function buildEnrichedSongs(
   parsedFiles: ParsedRawFile[],
   results: AiEnrichmentResult[],
   failedIndices: ReadonlySet<number>,
   index: ExistingSongIndex,
+  overrides: Record<string, ManualOverride> = {},
 ): { songs: Song[]; restoredCount: number; placeholderCount: number } {
   const songs: Song[] = [];
   let restoredCount = 0;
@@ -469,8 +487,12 @@ export function buildEnrichedSongs(
       continue;
     }
 
+    const cached = findCachedSong(file, index);
     songs.push({
-      id: generateId(result.artist, result.title),
+      id:
+        cached && keepsCachedId(cached, result, overrides)
+          ? cached.id
+          : generateId(result.artist, result.title),
       artist: result.artist,
       title: result.title,
       sourceFilename: file.filename,
@@ -483,14 +505,36 @@ export function buildEnrichedSongs(
   return { songs, restoredCount, placeholderCount };
 }
 
-/** Apply the generic artist context and the manual overrides. Then deduplicate and sort. */
+/**
+ * Give each song the ID of the cached song that has the same artist and title.
+ * The generic artist context and the manual overrides can change a name after the AI names a song.
+ * Those steps compute a new ID. This step puts the saved ID back, so users keep their wishlists.
+ */
+function restoreCachedIds(songs: Song[], cachedSongs: Song[]): Song[] {
+  const idByKey = new Map<string, string>();
+  for (const cached of cachedSongs) {
+    if (cached.enrichmentFailed) continue;
+    const key = songKey(cached);
+    if (!idByKey.has(key)) idByKey.set(key, cached.id);
+  }
+
+  return songs.map((song) => {
+    const id = idByKey.get(songKey(song));
+    return id === undefined || id === song.id ? song : { ...song, id };
+  });
+}
+
+/**
+ * Apply the generic artist context and the manual overrides. Restore the cached IDs.
+ * Then deduplicate and sort. Every returned song has a unique ID.
+ */
 export function finalizeSongs(
   songs: Song[],
   overrides: Record<string, ManualOverride>,
+  cachedSongs: Song[] = [],
 ): DedupResult {
-  return deduplicateSongsWithTracking(
-    applyManualOverrides(applyGenericArtistContext(songs), overrides),
-  );
+  const named = applyManualOverrides(applyGenericArtistContext(songs), overrides);
+  return deduplicateSongsWithTracking(restoreCachedIds(named, cachedSongs));
 }
 
 export function allBatchesFailed(

@@ -538,6 +538,158 @@ describe('enrichment results', () => {
   });
 });
 
+describe('song ID stability in force mode', () => {
+  const AKCENT_FILENAME = 'Akcent - Biała mewa.kfn';
+  const legacy: Song = {
+    id: 'akcent-bia-a-mewa',
+    artist: 'Akcent',
+    title: 'Biała mewa',
+    sourceFilename: AKCENT_FILENAME,
+    country: 'PL',
+    year: 2002,
+  };
+  const scan = [rawFile(AKCENT_FILENAME, 'Akcent', 'Biała mewa')];
+
+  it('keeps the cached ID with the Polish ł when the AI names the same song again', () => {
+    const plan = planEnrichment(scan, [legacy], true);
+
+    const built = buildEnrichedSongs(
+      scan,
+      [aiResult('Akcent', 'Biala Mewa', { country: 'PL', year: 2003 })],
+      new Set(),
+      plan.index,
+    );
+
+    expect(built.songs).toEqual([
+      {
+        id: 'akcent-bia-a-mewa',
+        artist: 'Akcent',
+        title: 'Biala Mewa',
+        sourceFilename: AKCENT_FILENAME,
+        country: 'PL',
+        year: 2003,
+      },
+    ]);
+  });
+
+  it('computes a clean ID when the AI names a different song', () => {
+    const plan = planEnrichment(scan, [legacy], true);
+
+    const built = buildEnrichedSongs(
+      scan,
+      [aiResult('Akcent', 'Biała mewa (Remix)')],
+      new Set(),
+      plan.index,
+    );
+
+    expect(built.songs[0].id).toBe('akcent-biala-mewa-remix');
+  });
+
+  it('computes a clean ID when it retries a failed placeholder', () => {
+    const placeholder: Song = { ...legacy, enrichmentFailed: true };
+    const plan = planEnrichment(scan, [placeholder], false);
+
+    const built = buildEnrichedSongs(
+      plan.songsToEnrich,
+      [aiResult('Akcent', 'Biała mewa')],
+      new Set(),
+      plan.index,
+    );
+
+    expect(built.songs[0].id).toBe('akcent-biala-mewa');
+    expect(built.songs[0]).not.toHaveProperty('enrichmentFailed');
+  });
+
+  it('keeps an ID that a manual override names, even when the AI names another song', () => {
+    const cached: Song = {
+      id: 'm-ody-skiny-schafter-dvd',
+      artist: 'Mlodyskiny x schafter',
+      title: 'DVD',
+      sourceFilename: 'Mlodyskiny x schafter - DVD.kfn',
+    };
+    const overrides = { 'm-ody-skiny-schafter-dvd': { artist: 'Mlodyskiny x schafter' } };
+    const dvdScan = [rawFile('Mlodyskiny x schafter - DVD.kfn', 'Mlodyskiny x schafter', 'DVD')];
+    const plan = planEnrichment(dvdScan, [cached], true);
+
+    const built = buildEnrichedSongs(
+      dvdScan,
+      [aiResult('Młody Skiny Schafter', 'DVD')],
+      new Set(),
+      plan.index,
+      overrides,
+    );
+
+    expect(built.songs[0].id).toBe('m-ody-skiny-schafter-dvd');
+  });
+
+  it('reproduces every cached ID in a whole force run', () => {
+    const overrideKey = 'rudi-schuberth-mowili-na-nia-s-once';
+    const cachedSongs: Song[] = [
+      legacy,
+      {
+        id: 'disney-friend-like-me',
+        artist: 'Disney - Aladdin',
+        title: 'Friend Like Me',
+        sourceFilename: 'Aladdin - Friend Like Me.mp4',
+      },
+      {
+        id: overrideKey,
+        artist: 'Rozzi Rozmus',
+        title: 'Mówili na nią słońce',
+        sourceFilename: 'Rozzi Rozmus - Mówili na nią słońce.kfn',
+      },
+      {
+        id: '1-8-7-jak-zapomniec',
+        artist: 'Jeden Osiem L',
+        title: 'Jak zapomnieć',
+        sourceFilename: 'Jeden Osiem L - Jak zapomnieć.kfn',
+      },
+    ];
+    const overrides = {
+      [overrideKey]: { artist: 'Rozzi Rozmus', title: 'Mówili na nią słońce' },
+      '1-8-7-jak-zapomniec': { artist: 'Jeden Osiem L', title: 'Jak zapomnieć' },
+    };
+    const forceScan = cachedSongs.map((song) => rawFile(song.sourceFilename ?? '', 'x', 'y'));
+    const plan = planEnrichment(forceScan, cachedSongs, true);
+
+    const built = buildEnrichedSongs(
+      plan.songsToEnrich,
+      [
+        aiResult('Akcent', 'Biała mewa'),
+        aiResult('Disney', 'Friend Like Me'),
+        aiResult('Rudi Schuberth', 'Mówili na nią słońce'),
+        aiResult('1.8.7', 'Jak zapomnieć'),
+      ],
+      new Set(),
+      plan.index,
+      overrides,
+    );
+    const final = finalizeSongs(built.songs, overrides, cachedSongs).songs;
+
+    expect(final.map((song) => song.id).sort()).toEqual(cachedSongs.map((song) => song.id).sort());
+    expect(final.map((song) => song.artist).sort()).toEqual(
+      cachedSongs.map((song) => song.artist).sort(),
+    );
+  });
+
+  it('gives a new song with a cached identity the cached ID after deduplication', () => {
+    const duplicate: Song = {
+      id: 'akcent-biala-mewa',
+      artist: 'Akcent',
+      title: 'Biala mewa',
+      sourceFilename: 'Akcent - Biala mewa.kfn',
+      country: 'PL',
+      language: 'PL',
+      year: 2002,
+    };
+
+    const final = finalizeSongs([legacy, duplicate], {}, [legacy]).songs;
+
+    expect(final).toHaveLength(1);
+    expect(final[0].id).toBe('akcent-bia-a-mewa');
+  });
+});
+
 describe('generic artist context', () => {
   it('recomputes the ID when the artist changes and keeps other IDs', () => {
     const songs = applyGenericArtistContext([
@@ -622,6 +774,36 @@ describe('finalizeSongs', () => {
       'disney-mulan-friend-like-me',
     ]);
   });
+
+  it('gives distinct songs that share a generated ID unique IDs and keeps other IDs', () => {
+    const songs: Song[] = [
+      { id: generateId('A B', 'C'), artist: 'A B', title: 'C', sourceFilename: 'one.kfn' },
+      { id: generateId('A', 'B C'), artist: 'A', title: 'B C', sourceFilename: 'two.kfn' },
+      { id: 'd-e', artist: 'D', title: 'E', sourceFilename: 'three.kfn' },
+    ];
+    expect(songs[0].id).toBe(songs[1].id);
+
+    const result = finalizeSongs(songs, {});
+    const idByArtist = Object.fromEntries(result.songs.map((song) => [song.artist, song.id]));
+
+    expect(result.songs).toHaveLength(3);
+    expect(new Set(result.songs.map((song) => song.id)).size).toBe(3);
+    expect(idByArtist).toEqual({ 'A B': 'a-b-c', A: 'a-b-c-2', D: 'd-e' });
+  });
+
+  it('skips a suffix that another song already uses', () => {
+    const songs: Song[] = [
+      { id: 'a-x', artist: 'A', title: 'X' },
+      { id: 'a-x', artist: 'A.', title: 'X.1' },
+      { id: 'a-x-2', artist: 'B', title: 'Y' },
+    ];
+
+    const ids = finalizeSongs(songs, {}).songs.map((song) => song.id);
+
+    expect(new Set(ids).size).toBe(3);
+    expect(ids).toContain('a-x-2');
+    expect(ids).toContain('a-x-3');
+  });
 });
 
 describe('deduplicateSongsWithTracking', () => {
@@ -664,6 +846,18 @@ describe('deduplicateSongsWithTracking', () => {
 
     expect(result.songs.map((song) => song.id)).toEqual(['first']);
     expect(result.songs[0].altSourceFilenames).toEqual(['f2.kfn']);
+  });
+
+  it('reports the suffixed ID as the kept ID of a duplicate group', () => {
+    const result = deduplicateSongsWithTracking([
+      { id: 'a-b-c', artist: 'A B', title: 'C' },
+      { id: 'a-b-c', artist: 'A', title: 'B C', sourceFilename: 'f1.kfn' },
+      { id: 'a-b-c', artist: 'A.', title: 'B C', sourceFilename: 'f2.kfn' },
+    ]);
+
+    expect(result.songs.map((song) => song.id).sort()).toEqual(['a-b-c', 'a-b-c-2']);
+    expect(result.duplicateGroups).toHaveLength(1);
+    expect(result.duplicateGroups[0].keptId).toBe('a-b-c-2');
   });
 
   it('prefers a clean song over a failed placeholder when metadata ties', () => {

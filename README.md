@@ -125,6 +125,8 @@ Pipeline steps:
 - queries MusicBrainz API for artist country and release year
 - applies manual overrides from `pipeline/input/manual-overrides.json`
 - deduplicates (same artist + title = one entry)
+- keeps the saved ID of a song that has the same artist and title, also with `force_refresh`, so wishlists stay valid
+- gives each song a unique ID: a second song with the same ID gets the suffix `-2`, `-3`, and so on
 - safety check: aborts if the new list is less than half the size of the previous one
 - opens or updates a PR with `songs.json`, waits for checks, then merges it
 

@@ -80,8 +80,30 @@ function withAbsorbedFilenames(winner: Song, members: Song[]): Song {
 }
 
 /**
+ * Give every song a unique ID. The first song keeps its ID. Each later song that shares
+ * the ID gets the lowest free suffix: "-2", "-3", and so on. Suffixes never match an existing ID.
+ */
+function withUniqueIds(songs: Song[]): Song[] {
+  const used = new Set<string>();
+  const reserved = new Set(songs.map((song) => song.id));
+
+  return songs.map((song) => {
+    if (!used.has(song.id)) {
+      used.add(song.id);
+      return song;
+    }
+    let suffix = 2;
+    while (reserved.has(`${song.id}-${suffix}`)) suffix++;
+    const id = `${song.id}-${suffix}`;
+    reserved.add(id);
+    used.add(id);
+    return { ...song, id };
+  });
+}
+
+/**
  * Remove duplicate songs in one pass. Keep the song with the most metadata.
- * Return the surviving songs sorted by artist.
+ * Return the surviving songs sorted by artist. Each surviving song has a unique ID.
  */
 export function deduplicateSongsWithTracking(songs: Song[]): DedupResult {
   const groupIndexByKey = new Map<string, number>();
@@ -100,19 +122,17 @@ export function deduplicateSongsWithTracking(songs: Song[]): DedupResult {
     if (beatsCurrentWinner(song, group.winner)) group.winner = song;
   }
 
-  const uniqueSongs: Song[] = [];
+  const keptSongs = groups.map((group) =>
+    group.members.length === 1 ? group.winner : withAbsorbedFilenames(group.winner, group.members),
+  );
+  const uniqueSongs = withUniqueIds(keptSongs);
   const duplicateGroups: DuplicateGroup[] = [];
-  for (const group of groups) {
-    if (group.members.length === 1) {
-      uniqueSongs.push(group.winner);
-      continue;
-    }
-    const kept = withAbsorbedFilenames(group.winner, group.members);
-    uniqueSongs.push(kept);
+  for (const [index, group] of groups.entries()) {
+    if (group.members.length === 1) continue;
     duplicateGroups.push({
       normalizedKey: group.key,
       files: group.members.slice(0, MAX_GROUP_LABELS).map((s) => `${s.artist} - ${s.title}`),
-      keptId: kept.id,
+      keptId: uniqueSongs[index].id,
     });
   }
 
