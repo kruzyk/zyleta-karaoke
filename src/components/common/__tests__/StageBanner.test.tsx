@@ -65,7 +65,9 @@ describe('StageBanner', () => {
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('STAGE — Test build · build 2.1 · 3a7dc5b');
     expect(banner).not.toHaveTextContent('local');
-    const link = screen.getByRole('link', { name: 'Open GitHub Actions run for build 2.1' });
+    const link = screen.getByRole('link', {
+      name: 'Open GitHub Actions run for build 2.1 (opens in new tab)',
+    });
     expect(link).toHaveTextContent('2.1');
     expect(link).toHaveAttribute('href', RUN_URL);
     expect(link).toHaveAttribute('target', '_blank');
@@ -88,7 +90,9 @@ describe('StageBanner', () => {
       'STAGE — Wersja testowa · kompilacja 2.1 · 3a7dc5b',
     );
     expect(
-      screen.getByRole('link', { name: 'Otwórz przebieg GitHub Actions dla kompilacji 2.1' }),
+      screen.getByRole('link', {
+        name: 'Otwórz przebieg GitHub Actions dla kompilacji 2.1 (otwiera w nowej karcie)',
+      }),
     ).toHaveAttribute('href', RUN_URL);
   });
 

@@ -59,21 +59,45 @@ jobs:
         run: npm run test
 
       - name: Build stage
-        run: |
-          VITE_STAGE_BUILD_SHA="$(git rev-parse --short HEAD)"
-          export VITE_STAGE_BUILD_SHA
-          for name in VITE_STAGE_BUILD_NUMBER VITE_STAGE_BUILD_SHA VITE_STAGE_BUILD_URL; do
-            if [ -z "${!name}" ]; then
-              echo "::error::$name is empty. The stage build needs all build identifier inputs."
-              exit 1
-            fi
-          done
-          npm run build:stage
         env:
           VITE_STAGE_CNAME: stage.zyletakaraoke.pl
           VITE_BASE_PATH: ''
-          VITE_STAGE_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-          VITE_STAGE_BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_RUN_NUMBER: ${{ github.run_number }}
+          GH_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GH_RUN_ID: ${{ github.run_id }}
+          GH_SERVER_URL: ${{ github.server_url }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_RUN_NUMBER:-}" ]; then
+            echo "::error::github.run_number is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          if [ -z "${GH_RUN_ATTEMPT:-}" ]; then
+            echo "::error::github.run_attempt is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          if [ -z "${GH_RUN_ID:-}" ]; then
+            echo "::error::github.run_id is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          if [ -z "${GH_SERVER_URL:-}" ]; then
+            echo "::error::github.server_url is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          if [ -z "${GH_REPOSITORY:-}" ]; then
+            echo "::error::github.repository is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          VITE_STAGE_BUILD_SHA="$(git rev-parse --short HEAD)"
+          if [ -z "$VITE_STAGE_BUILD_SHA" ]; then
+            echo "::error::Checked-out short SHA is empty. The stage build needs all build identifier inputs."
+            exit 1
+          fi
+          export VITE_STAGE_BUILD_NUMBER="${GH_RUN_NUMBER}.${GH_RUN_ATTEMPT}"
+          export VITE_STAGE_BUILD_SHA
+          export VITE_STAGE_BUILD_URL="${GH_SERVER_URL}/${GH_REPOSITORY}/actions/runs/${GH_RUN_ID}"
+          npm run build:stage
 
       - name: Verify stage dist
         run: node .github/scripts/verify-stage-dist.cjs dist stage.zyletakaraoke.pl

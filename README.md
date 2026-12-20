@@ -228,9 +228,9 @@ It runs a pull request deployment only when the head repository matches `kruzyk/
 The workflow does not pass `CONFIGCAT_SDK_KEY` or `VITE_CONFIGCAT_SDK_KEY`.
 The `stage` site uses the static feature flag defaults from `src/config.ts`.
 
-The workflow sets three build variables in the `Build stage` step:
+The `Build stage` step checks the workflow inputs and sets three build variables:
 
-- `VITE_STAGE_BUILD_NUMBER` contains `<run_number>.<run_attempt>`. A repeated run for the same commit has a new attempt number.
+- `VITE_STAGE_BUILD_NUMBER` contains `<run_number>.<run_attempt>`. A re-run of the same workflow run increases `<run_attempt>`. A new workflow run increases `<run_number>` and resets `<run_attempt>` to `1`.
 - `VITE_STAGE_BUILD_SHA` contains the short SHA of the checked-out revision. For a pull request, this revision can differ from the pull request head.
 - `VITE_STAGE_BUILD_URL` contains the URL of the GitHub Actions run.
 

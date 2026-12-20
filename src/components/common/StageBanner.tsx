@@ -28,8 +28,8 @@ export function StageBanner() {
 
   const buildWord = isPolish ? 'kompilacja' : 'build';
   const linkLabel = isPolish
-    ? `Otwórz przebieg GitHub Actions dla kompilacji ${buildNumber}`
-    : `Open GitHub Actions run for build ${buildNumber}`;
+    ? `Otwórz przebieg GitHub Actions dla kompilacji ${buildNumber} (otwiera w nowej karcie)`
+    : `Open GitHub Actions run for build ${buildNumber} (opens in new tab)`;
 
   return (
     <div role="status" className={styles.banner}>
