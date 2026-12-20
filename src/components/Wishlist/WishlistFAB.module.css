@@ -30,9 +30,13 @@
 }
 
 .fab:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--neon-secondary);
   outline-offset: 3px;
   border-radius: 2px;
+}
+
+.fabHidden {
+  visibility: hidden;
 }
 
 .bladeSvg {
@@ -53,7 +57,7 @@
   height: 26px;
   padding: 0 5px;
   background: var(--neon-primary);
-  color: #000;
+  color: var(--on-neon-primary);
   font-size: 0.875rem;
   font-weight: 900;
   letter-spacing: -0.5px;
@@ -61,7 +65,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 13px;
-  border: 2px solid #000;
+  border: 2px solid var(--on-neon-primary);
   pointer-events: none;
   box-shadow: 0 0 8px var(--neon-primary);
 }

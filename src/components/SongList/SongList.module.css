@@ -130,13 +130,21 @@
     transition:
       max-height 0.3s ease,
       padding 0.3s ease,
-      opacity 0.2s ease;
+      opacity 0.2s ease,
+      visibility 0s;
   }
 
+  /* The delay keeps the bar visible until the hide animation ends. */
   .sortBarHidden {
     max-height: 0;
     padding-top: 0;
     padding-bottom: 0;
     opacity: 0;
+    visibility: hidden;
+    transition:
+      max-height 0.3s ease,
+      padding 0.3s ease,
+      opacity 0.2s ease,
+      visibility 0s linear 0.3s;
   }
 }

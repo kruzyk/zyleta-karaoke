@@ -120,6 +120,21 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     onDelete();
   }, [onDelete]);
 
+  // A swipe is not possible with a keyboard. Focus on the button shows it instead.
+  const handleDeleteFocus = useCallback(() => {
+    if (isFinePointer) return;
+    setTranslateX(MAX_REVEAL);
+    setIsRevealed(true);
+    onReveal?.();
+  }, [isFinePointer, onReveal]);
+
+  const handleDeleteBlur = useCallback(() => {
+    if (isFinePointer || !isRevealed) return;
+    setTranslateX(0);
+    setIsRevealed(false);
+    onTap?.();
+  }, [isFinePointer, isRevealed, onTap]);
+
   const handleItemClick = useCallback(() => {
     if (isRevealed) {
       setTranslateX(0);
@@ -128,15 +143,18 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     onTap?.();
   }, [isRevealed, onTap]);
 
+  const songName = song.artist ? `${song.artist} — ${song.title}` : song.title;
+
   return (
     <div className={styles.wrapper} role="listitem">
-      <div className={styles.deleteZone} aria-hidden={isFinePointer ? undefined : 'true'}>
+      <div className={styles.deleteZone}>
         <button
           className={styles.deleteButton}
           onClick={handleDeleteClick}
-          tabIndex={isFinePointer || isRevealed ? 0 : -1}
+          onFocus={handleDeleteFocus}
+          onBlur={handleDeleteBlur}
           type="button"
-          aria-label={t('wishlist.deleteItem')}
+          aria-label={t('wishlist.removeSong', { song: songName })}
         >
           <svg
             width="20"

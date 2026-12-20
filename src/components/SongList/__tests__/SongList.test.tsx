@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { SongList } from '../SongList';
 import type { Song } from '@/types/song';
@@ -189,6 +190,144 @@ describe('SongList — virtualizer configuration', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+function stubMedia(activeQueries: string[]) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (query: string) => ({
+      matches: activeQueries.includes(query),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }),
+  });
+}
+
+function renderSongList(props: Partial<ComponentProps<typeof SongList>> = {}) {
+  return render(
+    <SongList
+      songs={makeSongsForLetter('A', 25)}
+      isLoading={false}
+      sortField="artist"
+      onSortChange={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
+describe('SongList — accessibility semantics', () => {
+  it('keeps every list item a direct child of the list in the accessibility tree', () => {
+    vi.mocked(useVirtualizer).mockReturnValue(
+      createMockVirtualizer({
+        virtualItems: [makeVirtualItem(0), makeVirtualItem(1)],
+      }) as unknown as ReturnType<typeof useVirtualizer>,
+    );
+    renderSongList();
+
+    const items = within(screen.getByRole('list', { name: 'songList.ariaLabel' })).getAllByRole(
+      'listitem',
+    );
+
+    expect(items).toHaveLength(2);
+    items.forEach((item) => {
+      expect(item.parentElement).toHaveAttribute('role', 'none');
+      expect(item.parentElement?.parentElement).toHaveAttribute('role', 'none');
+    });
+  });
+
+  it('reports the position of each row in the full list', () => {
+    vi.mocked(useVirtualizer).mockReturnValue(
+      createMockVirtualizer({
+        virtualItems: [makeVirtualItem(3), makeVirtualItem(4)],
+      }) as unknown as ReturnType<typeof useVirtualizer>,
+    );
+    renderSongList();
+
+    const items = screen.getAllByRole('listitem');
+
+    expect(items[0]).toHaveAttribute('aria-setsize', '25');
+    expect(items[0]).toHaveAttribute('aria-posinset', '4');
+    expect(items[1]).toHaveAttribute('aria-posinset', '5');
+  });
+
+  it('gives the sort buttons and the back-to-top button a button type', () => {
+    renderSongList();
+
+    expect(screen.getByRole('button', { name: 'songList.sortByArtist' })).toHaveAttribute(
+      'type',
+      'button',
+    );
+    expect(screen.getByRole('button', { name: 'songList.sortByTitle' })).toHaveAttribute(
+      'type',
+      'button',
+    );
+  });
+
+  it('announces the loading state once', () => {
+    renderSongList({ songs: [], isLoading: true });
+
+    const statuses = screen.getAllByRole('status');
+
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0]).toHaveTextContent('songList.loading');
+  });
+
+  it.each([
+    ['coarse', true, true],
+    ['fine', false, false],
+  ])('sets inert on the hidden sort bar for a %s pointer: %s', (_label, isCoarse, isInert) => {
+    setPointerCoarse(isCoarse);
+    const { container } = renderSongList({ isToolbarHidden: true });
+
+    const sortBar = container.querySelector('[role="toolbar"]') as HTMLElement;
+
+    expect(sortBar.hasAttribute('inert')).toBe(isInert);
+  });
+
+  it('does not set inert on the sort bar while it is visible', () => {
+    setPointerCoarse(true);
+    const { container } = renderSongList({ isToolbarHidden: false });
+
+    expect(container.querySelector('[role="toolbar"]')).not.toHaveAttribute('inert');
+  });
+
+  it.each([
+    ['a narrow screen', ['(max-width: 400px)'], 48],
+    ['a wide screen', [], 56],
+  ])('estimates the row height for %s', (_label, queries, expected) => {
+    stubMedia(queries);
+    renderSongList();
+
+    const options = vi.mocked(useVirtualizer).mock.lastCall?.[0];
+
+    expect(options?.estimateSize(0)).toBe(expected);
+  });
+
+  describe('back to top', () => {
+    function showBackToTop() {
+      const list = screen.getByRole('list', { name: 'songList.ariaLabel' });
+      const scrollTo = vi.fn();
+      list.scrollTo = scrollTo;
+      Object.defineProperty(list, 'scrollTop', { configurable: true, value: 400 });
+      fireEvent.scroll(list);
+      fireEvent.click(screen.getByRole('button', { name: 'common.scrollToTop' }));
+      return scrollTo;
+    }
+
+    it('scrolls without animation when the user prefers reduced motion', () => {
+      stubMedia(['(prefers-reduced-motion: reduce)']);
+      renderSongList();
+
+      expect(showBackToTop()).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+    });
+
+    it('scrolls smoothly when motion is allowed', () => {
+      stubMedia([]);
+      renderSongList();
+
+      expect(showBackToTop()).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    });
+  });
+});
+
 describe('SongList — scroll listener attachment', () => {
   function scrollListTo(scrollTop: number) {
     const list = screen.getByRole('list', { name: 'songList.ariaLabel' });

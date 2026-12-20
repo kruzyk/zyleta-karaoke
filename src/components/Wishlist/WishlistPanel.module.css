@@ -131,9 +131,9 @@
   width: 100%;
   padding: 0.625rem 1rem;
   background: transparent;
-  border: 1px solid #c0392b;
+  border: 1px solid var(--danger-text);
   border-radius: 6px;
-  color: #c0392b;
+  color: var(--danger-text);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
@@ -143,11 +143,11 @@
 }
 
 .clearButton:hover {
-  background-color: #c0392b;
+  background-color: var(--danger-bg);
   color: #fff;
 }
 
 .clearButton:focus-visible {
-  outline: 2px solid #c0392b;
+  outline: 2px solid var(--danger-text);
   outline-offset: 2px;
 }

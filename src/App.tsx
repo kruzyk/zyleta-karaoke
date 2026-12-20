@@ -13,6 +13,7 @@ import { useSongs } from '@/hooks/useSongs';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useDisplaySongs } from '@/hooks/useDisplaySongs';
 import { useWishlist } from '@/hooks/useWishlist';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import styles from './App.module.css';
 
 function AppContent() {
@@ -22,6 +23,7 @@ function AppContent() {
   const featureFlags = useFeatureFlags();
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isToolbarHidden, setIsToolbarHidden] = useState(false);
+  const isCoarsePointer = useMediaQuery('(pointer: coarse)');
   const handleScrollHide = useCallback((hidden: boolean) => setIsToolbarHidden(hidden), []);
   const {
     wishlistedIds,
@@ -64,79 +66,83 @@ function AppContent() {
   } = useDisplaySongs(songs, featureFlags);
 
   return (
-    <div className={styles.app}>
-      <a href="#main-content" className={styles.skipLink}>
-        {t('common.skipToContent')}
-      </a>
-      {import.meta.env.VITE_APP_ENV === 'stage' && <StageBanner />}
-      <Header theme={theme} onToggleTheme={toggleTheme} />
+    <>
+      <div className={styles.app} inert={isWishlistOpen}>
+        <a href="#main-content" className={styles.skipLink}>
+          {t('common.skipToContent')}
+        </a>
+        {import.meta.env.VITE_APP_ENV === 'stage' && <StageBanner />}
+        <Header theme={theme} onToggleTheme={toggleTheme} />
 
-      <main id="main-content" className={styles.main}>
-        {error ? (
-          <div className={styles.loadError} role="alert">
-            <p className={styles.loadErrorText}>{t(error)}</p>
-            <button type="button" className={styles.retryButton} onClick={retry}>
-              {t('songs.retry')}
-            </button>
-          </div>
-        ) : (
-          <div className={styles.content}>
-            <div
-              className={`${styles.toolbar}${isToolbarHidden ? ` ${styles.toolbarHidden}` : ''}`}
-            >
-              <SearchBar
-                query={search.query}
-                onChange={search.setQuery}
-                resultCount={displaySongs.length}
-                totalCount={filteredSongs.length}
-                isSearching={search.isSearching}
-              />
-              <FilterChips
-                activeMain={filter.main}
-                activeDecade={filter.decade}
-                activeCountry={filter.country}
-                availableCountries={availableCountries}
-                availableDecades={availableDecades}
-                featureFlags={featureFlags}
-                onMainChange={setMainFilter}
-                onDecadeChange={setDecadeFilter}
-                onCountryChange={setCountryFilter}
+        <main id="main-content" className={styles.main}>
+          {error ? (
+            <div className={styles.loadError} role="alert">
+              <p className={styles.loadErrorText}>{t(error)}</p>
+              <button type="button" className={styles.retryButton} onClick={retry}>
+                {t('songs.retry')}
+              </button>
+            </div>
+          ) : (
+            <div className={styles.content}>
+              <div
+                className={`${styles.toolbar}${isToolbarHidden ? ` ${styles.toolbarHidden}` : ''}`}
+                inert={isToolbarHidden && isCoarsePointer}
+              >
+                <SearchBar
+                  query={search.query}
+                  onChange={search.setQuery}
+                  resultCount={displaySongs.length}
+                  totalCount={filteredSongs.length}
+                  isSearching={search.isSearching}
+                />
+                <FilterChips
+                  activeMain={filter.main}
+                  activeDecade={filter.decade}
+                  activeCountry={filter.country}
+                  availableCountries={availableCountries}
+                  availableDecades={availableDecades}
+                  featureFlags={featureFlags}
+                  onMainChange={setMainFilter}
+                  onDecadeChange={setDecadeFilter}
+                  onCountryChange={setCountryFilter}
+                />
+              </div>
+              <SongList
+                songs={displaySongs}
+                isLoading={isLoading}
+                sortField={sortField}
+                onSortChange={setSortField}
+                wishlistedIds={featureFlags.wishlist ? wishlistedIds : undefined}
+                onToggleWishlist={featureFlags.wishlist ? toggleSong : undefined}
+                isToolbarHidden={isToolbarHidden}
+                onScrollHide={handleScrollHide}
               />
             </div>
-            <SongList
-              songs={displaySongs}
-              isLoading={isLoading}
-              sortField={sortField}
-              onSortChange={setSortField}
-              wishlistedIds={featureFlags.wishlist ? wishlistedIds : undefined}
-              onToggleWishlist={featureFlags.wishlist ? toggleSong : undefined}
-              isToolbarHidden={isToolbarHidden}
-              onScrollHide={handleScrollHide}
-            />
-          </div>
+          )}
+        </main>
+
+        {/* The button stays mounted while the panel is open. The panel returns focus to it. */}
+        {featureFlags.wishlist && wishlistCount > 0 && (
+          <WishlistFAB
+            count={wishlistCount}
+            position={fabPosition}
+            isHidden={isWishlistOpen}
+            onOpen={() => setIsWishlistOpen(true)}
+            onPositionChange={saveFabPosition}
+          />
         )}
-      </main>
+      </div>
 
       {featureFlags.wishlist && (
-        <>
-          {wishlistCount > 0 && !isWishlistOpen && (
-            <WishlistFAB
-              count={wishlistCount}
-              position={fabPosition}
-              onOpen={() => setIsWishlistOpen(true)}
-              onPositionChange={saveFabPosition}
-            />
-          )}
-          <WishlistPanel
-            isOpen={isWishlistOpen}
-            onClose={() => setIsWishlistOpen(false)}
-            songs={wishlistSongs}
-            onDelete={removeSong}
-            onClearAll={clearAll}
-          />
-        </>
+        <WishlistPanel
+          isOpen={isWishlistOpen}
+          onClose={() => setIsWishlistOpen(false)}
+          songs={wishlistSongs}
+          onDelete={removeSong}
+          onClearAll={clearAll}
+        />
       )}
-    </div>
+    </>
   );
 }
 

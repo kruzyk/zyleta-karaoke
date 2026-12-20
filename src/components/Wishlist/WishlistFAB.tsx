@@ -8,11 +8,18 @@ interface WishlistFABProps {
   position: { x: number; y: number };
   onOpen: () => void;
   onPositionChange: (x: number, y: number) => void;
+  isHidden?: boolean;
 }
 
 const DRAG_THRESHOLD = 5;
 
-export function WishlistFAB({ count, position, onOpen, onPositionChange }: WishlistFABProps) {
+export function WishlistFAB({
+  count,
+  position,
+  onOpen,
+  onPositionChange,
+  isHidden = false,
+}: WishlistFABProps) {
   const { t } = useTranslation();
   const isDraggingRef = useRef(false);
   const wasDraggingRef = useRef(false);
@@ -76,7 +83,7 @@ export function WishlistFAB({ count, position, onOpen, onPositionChange }: Wishl
 
   return (
     <button
-      className={styles.fab}
+      className={`${styles.fab}${isHidden ? ` ${styles.fabHidden}` : ''}`}
       style={{ left: position.x, top: position.y }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

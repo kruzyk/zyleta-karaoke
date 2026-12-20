@@ -31,7 +31,12 @@
 
   --text-primary: #f0f0f5;
   --text-secondary: #8888aa;
-  --text-muted: #555566;
+  --text-muted: #8888a4;
+
+  --danger-text: #ff6b6b;
+  --danger-bg: #b52a1c;
+  --on-neon-primary: #0a0a0f;
+  --on-neon-secondary: #0a0a0f;
 
   --border-color: #2a2a3a;
   --border-glow: rgba(0, 255, 255, 0.2);
@@ -50,37 +55,33 @@
   --bg-surface-hover: #f0ebfa;
   --bg-header: rgba(255, 255, 255, 0.85);
 
-  --neon-primary: #cc00cc;
-  --neon-secondary: #0099aa;
+  --neon-primary: #a800a8;
+  --neon-secondary: #006e7a;
   --neon-tertiary: #8800cc;
   --neon-highlight: #ff8800;
 
-  --glow-primary: rgba(204, 0, 204, 0.3);
-  --glow-secondary: rgba(0, 153, 170, 0.3);
+  --glow-primary: rgba(168, 0, 168, 0.3);
+  --glow-secondary: rgba(0, 110, 122, 0.3);
   --glow-tertiary: rgba(136, 0, 204, 0.25);
   --glow-highlight: rgba(255, 136, 0, 0.3);
 
   --text-primary: #1a1a2e;
   --text-secondary: #555577;
-  --text-muted: #666677;
+  --text-muted: #60607a;
+
+  --danger-text: #b52a1c;
+  --danger-bg: #b52a1c;
+  --on-neon-primary: #ffffff;
+  --on-neon-secondary: #ffffff;
 
   --border-color: #b8a5d8;
-  --border-glow: rgba(0, 153, 170, 0.15);
+  --border-glow: rgba(0, 110, 122, 0.15);
 
   --shadow-sm: 0 2px 8px rgba(100, 80, 140, 0.1);
   --shadow-md: 0 4px 16px rgba(100, 80, 140, 0.15);
   --shadow-neon: 0 0 15px var(--glow-primary), 0 0 30px var(--glow-primary);
 
-  --wishlist-highlight: rgba(204, 0, 204, 0.08);
-}
-
-/* ---- Reduced motion & mobile perf ---- */
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+  --wishlist-highlight: rgba(168, 0, 168, 0.08);
 }
 
 @media (max-width: 480px) {

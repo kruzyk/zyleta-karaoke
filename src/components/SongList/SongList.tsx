@@ -2,6 +2,7 @@ import { useRef, useEffect, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import type { Song, SortField } from '@/types/song';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SongItem } from './SongItem';
 import { Spinner } from '../common/Spinner';
 import { AlphabeticScroller } from './AlphabeticScroller';
@@ -29,6 +30,7 @@ export function SongList({
   onScrollHide,
 }: SongListProps) {
   const { t } = useTranslation();
+  const isCoarsePointer = useMediaQuery('(pointer: coarse)');
   const parentRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef(0);
   const scrollDirectionRef = useRef<'up' | 'down' | null>(null);
@@ -72,13 +74,14 @@ export function SongList({
   }, [onScrollHide, hasScrollableList]);
 
   const scrollToTop = () => {
-    parentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    parentRef.current?.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
   };
 
   const virtualizer = useVirtualizer({
     count: songs.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 56,
+    estimateSize: () => (window.matchMedia?.('(max-width: 400px)').matches ? 48 : 56),
     overscan: 5,
   });
 
@@ -89,8 +92,8 @@ export function SongList({
   if (isLoading) {
     return (
       <div className={styles.stateContainer}>
-        <Spinner />
-        <p>{t('songList.loading')}</p>
+        <Spinner announce={false} />
+        <p role="status">{t('songList.loading')}</p>
       </div>
     );
   }
@@ -111,9 +114,11 @@ export function SongList({
         className={`${styles.sortBar}${isToolbarHidden ? ` ${styles.sortBarHidden}` : ''}`}
         role="toolbar"
         aria-label={t('songList.sortLabel')}
+        inert={isToolbarHidden && isCoarsePointer}
       >
         <span className={styles.sortLabel}>{t('songList.sortLabel')}:</span>
         <button
+          type="button"
           className={`${styles.sortButton} ${sortField === 'artist' ? styles.sortActive : ''}`}
           onClick={() => onSortChange('artist')}
           aria-pressed={sortField === 'artist'}
@@ -121,6 +126,7 @@ export function SongList({
           {t('songList.sortByArtist')}
         </button>
         <button
+          type="button"
           className={`${styles.sortButton} ${sortField === 'title' ? styles.sortActive : ''}`}
           onClick={() => onSortChange('title')}
           aria-pressed={sortField === 'title'}
@@ -137,6 +143,7 @@ export function SongList({
           aria-label={t('songList.ariaLabel')}
         >
           <div
+            role="none"
             style={{
               height: `${virtualizer.getTotalSize()}px`,
               width: '100%',
@@ -146,6 +153,7 @@ export function SongList({
             {virtualItems.map((virtualItem) => (
               <div
                 key={virtualItem.key}
+                role="none"
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -164,6 +172,8 @@ export function SongList({
                       ? () => onToggleWishlist(songs[virtualItem.index].id)
                       : undefined
                   }
+                  aria-setsize={songs.length}
+                  aria-posinset={virtualItem.index + 1}
                 />
               </div>
             ))}
@@ -182,6 +192,7 @@ export function SongList({
 
       {showBackToTop && (
         <button
+          type="button"
           onClick={scrollToTop}
           className={styles.backToTop}
           aria-label={t('common.scrollToTop')}

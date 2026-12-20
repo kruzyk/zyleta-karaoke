@@ -6,51 +6,63 @@
 }
 
 .container {
-  position: relative;
   display: flex;
   align-items: center;
-}
-
-.searchIcon {
-  position: absolute;
-  left: 0.875rem;
-  color: var(--text-secondary);
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
-.input {
-  width: 100%;
-  padding: 0.875rem 6.5rem 0.875rem 2.75rem;
+  gap: 0.5rem;
+  padding: 0 0.5rem 0 0.875rem;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
-  color: var(--text-primary);
-  font-size: 1rem;
-  line-height: 1.5;
   transition: var(--transition-theme);
-  -webkit-appearance: none;
-  appearance: none;
 }
 
-.input::placeholder {
-  color: var(--text-muted);
-}
-
-.input:focus {
-  outline: none;
+.container:focus-within {
   border-color: var(--neon-secondary);
   box-shadow:
     0 0 0 1px var(--neon-secondary),
     0 0 15px var(--glow-secondary);
 }
 
+.searchIcon {
+  color: var(--text-secondary);
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.875rem 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+/* The container shows the focus ring. This outline stays for forced-colors mode. */
+.input:focus {
+  outline: 2px solid transparent;
+}
+
 .clearButton {
-  position: absolute;
-  right: 0.5rem;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   min-width: 44px;
   min-height: 44px;
   padding: 0.5rem;
@@ -65,14 +77,9 @@
 }
 
 .inlineCount {
-  position: absolute;
-  right: 0.75rem;
+  flex-shrink: 0;
   font-size: 0.75rem;
   color: var(--text-muted);
   white-space: nowrap;
   pointer-events: none;
-}
-
-.inlineCountWithClear {
-  right: 3.25rem;
 }

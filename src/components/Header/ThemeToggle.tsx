@@ -15,6 +15,7 @@ export function ThemeToggle({ theme, onToggle }: Props) {
     <button
       onClick={onToggle}
       className={styles.button}
+      type="button"
       aria-label={t('header.toggleTheme')}
       aria-pressed={isDark}
       title={t('header.toggleTheme')}

@@ -5,11 +5,13 @@ import type { Song } from '@/types/song';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, opts?: Record<string, unknown>) =>
+      opts ? `${key}:${JSON.stringify(opts)}` : key,
   }),
 }));
 
 const song: Song = { id: '1', title: 'Bohemian Rhapsody', artist: 'Queen' };
+const REMOVE_NAME = 'wishlist.removeSong:{"song":"Queen — Bohemian Rhapsody"}';
 
 // Returns a function that changes the pointer type and notifies the subscribers.
 function stubPointerFine(initial: boolean) {
@@ -47,7 +49,6 @@ describe('WishlistItem — renders correctly', () => {
 
   it('renders delete button in the delete zone', () => {
     const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
-    // deleteZone is aria-hidden (gesture-only); query by class
     const deleteBtn = container.querySelector('[class*="deleteButton"]') as HTMLElement;
     expect(deleteBtn).not.toBeNull();
   });
@@ -68,28 +69,68 @@ describe('WishlistItem — fine pointer (bug-010)', () => {
     expect(setPointerCapture).not.toHaveBeenCalled();
     expect(content.style.transform).toBe('translateX(0px)');
   });
+});
 
-  it('shows the delete button to assistive technology under a fine pointer', () => {
-    stubPointerFine(true);
+describe('WishlistItem — removal button accessibility', () => {
+  it.each([
+    ['a fine pointer', true],
+    ['a coarse pointer', false],
+  ])('exposes a song-specific removal button under %s', (_label, isFine) => {
+    stubPointerFine(isFine);
     const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
     const deleteZone = container.querySelector('[class*="deleteZone"]') as HTMLElement;
+    const button = screen.getByRole('button', { name: REMOVE_NAME });
 
     expect(deleteZone).not.toHaveAttribute('aria-hidden');
-    expect(screen.getByRole('button', { name: 'wishlist.deleteItem' })).toHaveAttribute(
-      'tabindex',
-      '0',
-    );
+    expect(button).not.toHaveAttribute('tabindex', '-1');
+    expect(button).not.toHaveAttribute('aria-hidden');
   });
 
-  it('follows a change of the pointer type after the first render', () => {
+  it('follows a change of the pointer type without hiding the button', () => {
     const setPointerFine = stubPointerFine(false);
-    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
-    const deleteZone = container.querySelector('[class*="deleteZone"]') as HTMLElement;
-    expect(deleteZone).toHaveAttribute('aria-hidden', 'true');
+    render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    expect(screen.getByRole('button', { name: REMOVE_NAME })).toBeInTheDocument();
 
     act(() => setPointerFine(true));
 
-    expect(deleteZone).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('button', { name: REMOVE_NAME })).toBeInTheDocument();
+  });
+
+  it('uses only the title in the name when the song has no artist', () => {
+    stubPointerFine(false);
+    render(<WishlistItem song={{ id: '2', title: 'Arahja', artist: '' }} onDelete={vi.fn()} />);
+
+    expect(
+      screen.getByRole('button', { name: 'wishlist.removeSong:{"song":"Arahja"}' }),
+    ).toBeInTheDocument();
+  });
+
+  it('reveals the removal button when the keyboard focuses it under a coarse pointer', () => {
+    stubPointerFine(false);
+    const onReveal = vi.fn();
+    const { container } = render(
+      <WishlistItem song={song} onDelete={vi.fn()} onReveal={onReveal} />,
+    );
+    const content = container.querySelector('[class*="content"]') as HTMLElement;
+
+    act(() => screen.getByRole('button', { name: REMOVE_NAME }).focus());
+
+    expect(content.style.transform).toBe('translateX(-96px)');
+    expect(onReveal).toHaveBeenCalledTimes(1);
+
+    act(() => screen.getByRole('button', { name: REMOVE_NAME }).blur());
+
+    expect(content.style.transform).toBe('translateX(0px)');
+  });
+
+  it('does not move the content when the keyboard focuses the button under a fine pointer', () => {
+    stubPointerFine(true);
+    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    const content = container.querySelector('[class*="content"]') as HTMLElement;
+
+    act(() => screen.getByRole('button', { name: REMOVE_NAME }).focus());
+
+    expect(content.style.transform).toBe('translateX(0px)');
   });
 });
 
@@ -186,7 +227,6 @@ describe('WishlistItem — delete on swipe confirm', () => {
   it('calls onDelete when delete button is clicked after revealing', () => {
     const onDelete = vi.fn();
     const { container } = render(<WishlistItem song={song} onDelete={onDelete} />);
-    // deleteZone is aria-hidden — query by class
     const deleteBtn = container.querySelector('[class*="deleteButton"]') as HTMLElement;
     expect(deleteBtn).not.toBeNull();
     fireEvent.click(deleteBtn);

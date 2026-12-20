@@ -241,8 +241,8 @@ describe('AlphabeticScroller — keyboard navigation (track mode)', () => {
       />,
     );
 
-    const nav = screen.getByRole('navigation');
-    nav.focus();
+    const slider = screen.getByRole('slider');
+    slider.focus();
     await user.keyboard('{ArrowDown}');
 
     // A is ALL_LETTERS[1], B is ALL_LETTERS[2].
@@ -263,12 +263,167 @@ describe('AlphabeticScroller — keyboard navigation (track mode)', () => {
       />,
     );
 
-    const nav = screen.getByRole('navigation');
-    nav.focus();
+    const slider = screen.getByRole('slider');
+    slider.focus();
     await user.keyboard('{ArrowUp}');
 
     // ArrowUp from B (index 2) → A (index 1). A starts at song index 0.
     expect(onScrollToIndex).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('AlphabeticScroller — slider semantics (track mode)', () => {
+  beforeEach(() => {
+    setPointerCoarse(true);
+    stubResizeObserver(600);
+  });
+
+  const renderTrack = (topVisibleIndex = 0, onScrollToIndex = vi.fn()) =>
+    render(
+      <AlphabeticScroller
+        songs={makeSongsAB()}
+        sortField="artist"
+        topVisibleIndex={topVisibleIndex}
+        onScrollToIndex={onScrollToIndex}
+      />,
+    );
+
+  const getLiveRegion = (container: HTMLElement) =>
+    container.querySelector('[aria-live]') as HTMLElement;
+
+  it('exposes one focusable vertical slider and no focusable navigation landmark', () => {
+    renderTrack();
+    const slider = screen.getByRole('slider');
+
+    expect(slider).toHaveAttribute('tabindex', '0');
+    expect(slider).toHaveAttribute('aria-orientation', 'vertical');
+    expect(screen.getByRole('navigation')).not.toHaveAttribute('tabindex');
+  });
+
+  it('reports the position among the letters that have songs', () => {
+    const { rerender } = renderTrack(0);
+    const slider = screen.getByRole('slider');
+
+    expect(slider).toHaveAttribute('aria-valuemin', '0');
+    expect(slider).toHaveAttribute('aria-valuemax', '1');
+    expect(slider).toHaveAttribute('aria-valuenow', '0');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Section: A');
+
+    rerender(
+      <AlphabeticScroller
+        songs={makeSongsAB()}
+        sortField="artist"
+        topVisibleIndex={10}
+        onScrollToIndex={vi.fn()}
+      />,
+    );
+
+    expect(slider).toHaveAttribute('aria-valuenow', '1');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Section: B');
+  });
+
+  it('jumps to the first and last letter with Home and End', async () => {
+    const user = userEvent.setup();
+    const onScrollToIndex = vi.fn();
+    renderTrack(10, onScrollToIndex);
+    screen.getByRole('slider').focus();
+
+    await user.keyboard('{Home}');
+    expect(onScrollToIndex).toHaveBeenLastCalledWith(0);
+
+    await user.keyboard('{End}');
+    expect(onScrollToIndex).toHaveBeenLastCalledWith(10);
+  });
+
+  it('steps over letters that have no songs', async () => {
+    const user = userEvent.setup();
+    const onScrollToIndex = vi.fn();
+    const songs: Song[] = [
+      ...makeSongsAB().slice(0, 10),
+      ...Array.from({ length: 12 }, (_, i) => ({
+        id: `z${i}`,
+        artist: `Zeta ${i}`,
+        title: `Song z${i}`,
+      })),
+    ];
+    render(
+      <AlphabeticScroller
+        songs={songs}
+        sortField="artist"
+        topVisibleIndex={0}
+        onScrollToIndex={onScrollToIndex}
+      />,
+    );
+    screen.getByRole('slider').focus();
+
+    await user.keyboard('{ArrowDown}');
+
+    expect(onScrollToIndex).toHaveBeenCalledWith(10);
+  });
+
+  it('does not announce a section when only the scroll position changes', () => {
+    const { container, rerender } = renderTrack(0);
+    expect(getLiveRegion(container)).toBeEmptyDOMElement();
+
+    rerender(
+      <AlphabeticScroller
+        songs={makeSongsAB()}
+        sortField="artist"
+        topVisibleIndex={10}
+        onScrollToIndex={vi.fn()}
+      />,
+    );
+
+    expect(getLiveRegion(container)).toBeEmptyDOMElement();
+    expect(getLiveRegion(container)).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('announces the section after a keyboard jump', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTrack(0);
+    screen.getByRole('slider').focus();
+
+    await user.keyboard('{ArrowDown}');
+
+    expect(getLiveRegion(container)).toHaveTextContent('Section: B');
+  });
+
+  it('announces the section after a pointer press on the track', () => {
+    const { container } = renderTrack(0);
+    const nav = mockNavRect();
+
+    fireEvent.pointerDown(nav, { pointerId: 1, clientY: letterY(2), buttons: 1 });
+
+    expect(getLiveRegion(container)).toHaveTextContent('Section: B');
+  });
+});
+
+describe('AlphabeticScroller — letter mode semantics', () => {
+  const renderLetters = () =>
+    render(
+      <AlphabeticScroller
+        songs={makeSongsAB()}
+        sortField="artist"
+        topVisibleIndex={0}
+        onScrollToIndex={vi.fn()}
+      />,
+    );
+
+  it('has no slider and no tab stop on the navigation landmark', () => {
+    renderLetters();
+
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation')).not.toHaveAttribute('tabindex');
+  });
+
+  it('announces the section after a keyboard activation of a letter button', () => {
+    const { container } = renderLetters();
+    const liveRegion = container.querySelector('[aria-live]') as HTMLElement;
+    expect(liveRegion).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to B' }), { detail: 0 });
+
+    expect(liveRegion).toHaveTextContent('Section: B');
   });
 });
 

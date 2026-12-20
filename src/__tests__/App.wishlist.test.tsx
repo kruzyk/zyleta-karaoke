@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App';
@@ -99,5 +99,81 @@ describe('App — wishlist ids that are missing from the catalog', () => {
     render(<App />);
 
     expect(storedIds()).toEqual(['s1', 's2']);
+  });
+});
+
+function stubReducedMotion(reduce: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reduce && query === '(prefers-reduced-motion: reduce)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+// Browsers refuse to focus an element inside an inert subtree. Emulate that rule.
+function blockFocusInsideInert() {
+  const originalFocus = HTMLElement.prototype.focus;
+  vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+    this: HTMLElement,
+    options?: FocusOptions,
+  ) {
+    if (this.closest('[inert]')) return;
+    originalFocus.call(this, options);
+  });
+}
+
+describe('App — wishlist dialog is modal', () => {
+  beforeEach(() => {
+    localStorage.setItem(WISHLIST_KEY, JSON.stringify(['s1', 's2']));
+    mockSongsState();
+    blockFocusInsideInert();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('makes the page behind the dialog inert while the dialog is open', async () => {
+    stubReducedMotion(true);
+    const { container } = render(<App />);
+    const page = container.firstElementChild as HTMLElement;
+    expect(page).not.toHaveAttribute('inert');
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /Open wishlist/ }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(page).toHaveAttribute('inert');
+    expect(page.contains(dialog)).toBe(false);
+    expect(within(dialog).getByRole('button', { name: 'Close list' })).toHaveFocus();
+  });
+
+  it('clears inert and returns focus to the button after a reduced-motion close', async () => {
+    stubReducedMotion(true);
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    const page = container.firstElementChild as HTMLElement;
+    const fab = screen.getByRole('button', { name: /Open wishlist/ });
+    await user.click(fab);
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(page).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: /Open wishlist/ })).toHaveFocus();
+  });
+
+  it('clears inert and returns focus to the button after the closing animation', async () => {
+    stubReducedMotion(false);
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    const page = container.firstElementChild as HTMLElement;
+    await user.click(screen.getByRole('button', { name: /Open wishlist/ }));
+
+    await user.click(screen.getByRole('button', { name: 'Close list' }));
+    fireEvent.animationEnd(screen.getByRole('dialog'));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(page).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: /Open wishlist/ })).toHaveFocus();
   });
 });

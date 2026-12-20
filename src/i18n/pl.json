@@ -2,6 +2,8 @@
   "header": {
     "title": "Żyleta Karaoke",
     "switchLanguage": "Zmień język",
+    "switchLanguageTo": "{{language}}: zmień język",
+    "opensInNewTab": "(otwiera się w nowej karcie)",
     "toggleTheme": "Zmień motyw"
   },
   "search": {
@@ -11,6 +13,7 @@
     "resultsCountAll": "{{count}} piosenek"
   },
   "common": {
+    "loading": "Ładowanie...",
     "scrollToTop": "Przewiń na górę",
     "skipToContent": "Przejdź do treści"
   },
@@ -63,6 +66,7 @@
     "sortModeExit": "Gotowe",
     "dragHandle": "Przeciągnij, aby zmienić kolejność",
     "deleteItem": "Usuń",
+    "removeSong": "Usuń {{song}} z listy",
     "clearAll": "Wyczyść wszystko",
     "clearAllConfirm": "Czy na pewno? Usunie to wszystkie piosenki z listy.",
     "emptyState": "Twoja lista jest pusta.\nDodaj piosenki przyciskiem +.",

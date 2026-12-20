@@ -2,6 +2,8 @@
   "header": {
     "title": "Żyleta Karaoke",
     "switchLanguage": "Switch language",
+    "switchLanguageTo": "{{language}}: switch language",
+    "opensInNewTab": "(opens in new tab)",
     "toggleTheme": "Toggle theme"
   },
   "search": {
@@ -11,6 +13,7 @@
     "resultsCountAll": "{{count}} songs"
   },
   "common": {
+    "loading": "Loading...",
     "scrollToTop": "Scroll to top",
     "skipToContent": "Skip to main content"
   },
@@ -63,6 +66,7 @@
     "sortModeExit": "Done",
     "dragHandle": "Drag to reorder",
     "deleteItem": "Remove",
+    "removeSong": "Remove {{song}} from list",
     "clearAll": "Clear all",
     "clearAllConfirm": "Are you sure? This will remove all songs from your list.",
     "emptyState": "Your list is empty.\nAdd songs using the + button.",
