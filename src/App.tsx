@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header/Header';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
@@ -23,8 +23,19 @@ function AppContent() {
   const featureFlags = useFeatureFlags();
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isToolbarHidden, setIsToolbarHidden] = useState(false);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const isCoarsePointer = useMediaQuery('(pointer: coarse)');
   const handleScrollHide = useCallback((hidden: boolean) => setIsToolbarHidden(hidden), []);
+  // Record the opener before inert and visibility changes clear document.activeElement.
+  const handleOpenWishlist = useCallback(() => {
+    openerRef.current =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : fabRef.current;
+    setIsWishlistOpen(true);
+  }, []);
+  const handleCloseWishlist = useCallback(() => setIsWishlistOpen(false), []);
   const {
     wishlistedIds,
     toggleSong,
@@ -125,10 +136,11 @@ function AppContent() {
         {/* The button stays mounted while the panel is open. The panel returns focus to it. */}
         {featureFlags.wishlist && wishlistCount > 0 && (
           <WishlistFAB
+            buttonRef={fabRef}
             count={wishlistCount}
             position={fabPosition}
             isHidden={isWishlistOpen}
-            onOpen={() => setIsWishlistOpen(true)}
+            onOpen={handleOpenWishlist}
             onPositionChange={saveFabPosition}
           />
         )}
@@ -137,7 +149,9 @@ function AppContent() {
       {featureFlags.wishlist && (
         <WishlistPanel
           isOpen={isWishlistOpen}
-          onClose={() => setIsWishlistOpen(false)}
+          onClose={handleCloseWishlist}
+          openerRef={openerRef}
+          triggerRef={fabRef}
           songs={wishlistSongs}
           onDelete={removeSong}
           onClearAll={clearAll}

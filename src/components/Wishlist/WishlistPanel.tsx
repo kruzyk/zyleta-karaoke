@@ -10,6 +10,8 @@ interface WishlistPanelProps {
   songs: Song[];
   onDelete: (id: string) => void;
   onClearAll: () => void;
+  openerRef?: React.RefObject<HTMLElement | null>;
+  triggerRef?: React.RefObject<HTMLElement | null>;
 }
 
 // The CSS closing animation lasts less than this time.
@@ -47,6 +49,8 @@ export function WishlistPanel({
   songs,
   onDelete,
   onClearAll,
+  openerRef,
+  triggerRef,
 }: WishlistPanelProps) {
   const { t } = useTranslation();
   const [isClosing, setIsClosing] = useState(false);
@@ -72,7 +76,7 @@ export function WishlistPanel({
 
   const handleAnimationEnd = useCallback(
     (e: React.AnimationEvent<HTMLDivElement>) => {
-      // Ignore animations that bubble up from child elements.
+      // Ignore animations from child elements.
       if (e.target !== e.currentTarget) return;
       if (isClosing) finishClose();
     },
@@ -97,12 +101,21 @@ export function WishlistPanel({
   // The cleanup runs after the commit that removes the panel and clears inert on the page.
   useEffect(() => {
     if (!isVisible) return;
-    const previous = document.activeElement;
+    const captured = openerRef?.current;
+    const fallbackTrigger = triggerRef?.current;
+    const previous =
+      captured instanceof HTMLElement && captured !== document.body
+        ? captured
+        : document.activeElement;
     closeButtonRef.current?.focus();
     return () => {
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      const target =
+        previous instanceof HTMLElement && previous !== document.body && previous.isConnected
+          ? previous
+          : fallbackTrigger;
+      if (target && target.isConnected) target.focus();
     };
-  }, [isVisible]);
+  }, [isVisible, openerRef, triggerRef]);
 
   useEffect(() => {
     if (!isVisible) return;

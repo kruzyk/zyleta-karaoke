@@ -110,8 +110,9 @@ function stubReducedMotion(reduce: boolean) {
   }));
 }
 
-// Browsers refuse to focus an element inside an inert subtree. Emulate that rule.
-function blockFocusInsideInert() {
+// Browsers refuse to focus an element inside an inert subtree and blur any
+// focused element as soon as an ancestor becomes inert. Emulate both rules.
+function emulateInertFocusRules() {
   const originalFocus = HTMLElement.prototype.focus;
   vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
     this: HTMLElement,
@@ -120,13 +121,42 @@ function blockFocusInsideInert() {
     if (this.closest('[inert]')) return;
     originalFocus.call(this, options);
   });
+
+  const blurIfInside = (el: Element) => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && el.contains(active)) {
+      active.blur();
+    }
+  };
+
+  const originalSetAttribute = Element.prototype.setAttribute;
+  vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (
+    this: Element,
+    name: string,
+    value: string,
+  ) {
+    originalSetAttribute.call(this, name, value);
+    if (name.toLowerCase() === 'inert') blurIfInside(this);
+  });
+
+  const inertDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'inert');
+  if (inertDescriptor?.set) {
+    const originalSet = inertDescriptor.set;
+    vi.spyOn(HTMLElement.prototype, 'inert', 'set').mockImplementation(function (
+      this: HTMLElement,
+      value: boolean,
+    ) {
+      originalSet.call(this, value);
+      if (value) blurIfInside(this);
+    });
+  }
 }
 
 describe('App — wishlist dialog is modal', () => {
   beforeEach(() => {
     localStorage.setItem(WISHLIST_KEY, JSON.stringify(['s1', 's2']));
     mockSongsState();
-    blockFocusInsideInert();
+    emulateInertFocusRules();
   });
 
   afterEach(() => {
@@ -145,6 +175,21 @@ describe('App — wishlist dialog is modal', () => {
     expect(page).toHaveAttribute('inert');
     expect(page.contains(dialog)).toBe(false);
     expect(within(dialog).getByRole('button', { name: 'Close list' })).toHaveFocus();
+  });
+
+  it('returns focus to the button even when inert blurs it before the panel effect runs', async () => {
+    stubReducedMotion(true);
+    const user = userEvent.setup();
+    render(<App />);
+    const fab = screen.getByRole('button', { name: /Open wishlist/ });
+    fab.focus();
+    expect(fab).toHaveFocus();
+
+    await user.click(fab);
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fab).toHaveFocus();
   });
 
   it('clears inert and returns focus to the button after a reduced-motion close', async () => {

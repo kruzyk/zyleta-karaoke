@@ -1,5 +1,6 @@
-import { useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Song } from '@/types/song';
 import styles from './WishlistItem.module.css';
 
@@ -15,20 +16,9 @@ const REVEAL_THRESHOLD = 48;
 const MAX_REVEAL = 96;
 const FINE_POINTER_QUERY = '(pointer: fine)';
 
-function subscribeToFinePointer(onChange: () => void): () => void {
-  if (typeof window.matchMedia !== 'function') return () => {};
-  const mq = window.matchMedia(FINE_POINTER_QUERY);
-  mq.addEventListener?.('change', onChange);
-  return () => mq.removeEventListener?.('change', onChange);
-}
-
-function getFinePointer(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(FINE_POINTER_QUERY).matches;
-}
-
 export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: WishlistItemProps) {
   const { t } = useTranslation();
-  const isFinePointer = useSyncExternalStore(subscribeToFinePointer, getFinePointer, () => false);
+  const isFinePointer = useMediaQuery(FINE_POINTER_QUERY);
   const [translateX, setTranslateX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);

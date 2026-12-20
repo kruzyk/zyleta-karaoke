@@ -972,6 +972,17 @@ describe('pipeline status and report helpers', () => {
     expect(lines).toContain('Total: 0 songs');
   });
 
+  it('flags artists whose spelling differs only by Polish ł or Ł', () => {
+    const lines = validateSongs([
+      { id: 'lzy-agnieszka', artist: 'Łzy', title: 'Agnieszka' },
+      { id: 'lzy-narcyz', artist: 'Lzy', title: 'Narcyz' },
+      { id: 'michal-1', artist: 'Michał Szpak', title: 'Color of Your Life' },
+      { id: 'michal-2', artist: 'Michal Szpak', title: 'Jesteś bohaterem' },
+    ]);
+
+    expect(lines).toContain('WARNING: 2 artists have inconsistent naming');
+  });
+
   it('escapes pipes and line breaks in Markdown table cells', () => {
     expect(escapeMarkdownCell('A|B\nC')).toBe('A\\|B C');
   });

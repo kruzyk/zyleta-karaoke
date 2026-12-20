@@ -27,7 +27,7 @@ Virtualized song list (TanStack Virtual) with fuzzy search (Fuse.js) — handles
 Two-stage song list update process:
 
 1. **Karaoke laptop** — a PowerShell script scans folders with karaoke files and uploads the file list to GitHub via API.
-2. **GitHub Actions** — automatically processes the file list: parses filenames, queries MusicBrainz API (artist country, release year), deduplicates, and generates `pipeline/output/songs.json`.
+2. **GitHub Actions** — parses filenames and enriches songs with AI metadata (artist, title, country, language, and year). It applies manual overrides, deduplicates, and writes `pipeline/output/songs.json`.
 
 The pipeline keeps extra fields in `songs.json` (`sourceFilename`, `altSourceFilenames`, and `enrichmentFailed`).
 The Vite plugin `vite-songs-plugin.ts` removes these fields from the browser bundle at build time.
@@ -43,7 +43,7 @@ The Vite plugin `vite-songs-plugin.ts` removes these fields from the browser bun
 | Internationalization | react-i18next (PL/EN) |
 | Styling | CSS Modules + CSS Custom Properties |
 | Testing | Vitest + React Testing Library |
-| Song metadata | MusicBrainz API (artist country, release year) |
+| Song metadata | AI enrichment (artist country, language, release year) |
 | Feature flags | ConfigCat |
 | Deployment | GitHub Pages + GitHub Actions |
 
@@ -95,12 +95,12 @@ Logs are saved to `scan-log.txt` in the same folder as the script.
 
 ### Full Update (force refresh)
 
-Double-click `wymus-pelna-aktualizacje.bat`. Does the same as a regular update, but additionally:
-- clears the MusicBrainz cache
-- forces re-fetching metadata (country, year) for **all** songs
-- useful when you want to fix incorrect data or after changes to processing logic
+Double-click `wymus-pelna-aktualizacje.bat`. It runs the same scan and upload, then triggers `update-songs.yml` with `force_refresh: true`:
+- sends every song in `raw-filelist.json` to AI enrichment in batches
+- refreshes metadata (country, language, release year) while keeping saved song IDs for wishlists
+- restores cached entries if an AI batch fails
 
-**Note**: with a large library (9000+ songs), a full update can take several hours due to the MusicBrainz API rate limit.
+Use a full update when you want to refresh metadata or after changes to processing logic.
 
 ## GitHub Actions
 
@@ -116,17 +116,17 @@ Processes the raw file list into the final `songs.json`.
 1. Go to **github.com/kruzyk/zyleta-karaoke** → **Actions** tab
 2. Click **"Process Song List"** on the left
 3. Click **"Run workflow"** (top right)
-4. Set `force_refresh` to `true` to clear cache and re-fetch all data
+4. Set `force_refresh` to `true` to re-enrich all songs
 5. Click **"Run workflow"**
 
 Pipeline steps:
-- validates `raw-filelist.json` (minimum 10 files)
+- checks `raw-filelist.json` (minimum 10 files)
 - parses filenames into artist/title
-- queries MusicBrainz API for artist country and release year
+- enriches new or failed songs with AI (artist, title, country, language, and release year)
 - applies manual overrides from `pipeline/input/manual-overrides.json`
 - deduplicates (same artist + title = one entry)
 - keeps the saved ID of a song that has the same artist and title, also with `force_refresh`, so wishlists stay valid
-- gives each song a unique ID: a second song with the same ID gets the suffix `-2`, `-3`, and so on
+- gives each song a unique ID: a second song with the same ID receives the suffix `-2`, `-3`, and so on
 - safety check: aborts if the new list is less than half the size of the previous one
 - opens or updates a PR with `songs.json`, waits for checks, then merges it
 
@@ -136,7 +136,7 @@ The branch update uses the expected PR head. An API error stops the workflow.
 A new run waits for the active run to finish. It does not cancel the active run.
 The workflow pins each action to a commit SHA. It sends Git credentials in an HTTP header, not in a remote URL.
 
-The MusicBrainz cache is persisted between runs (via `actions/cache@v4`), so subsequent updates only process new songs.
+The workflow reuses existing metadata from `pipeline/output/songs.json`, so regular updates enrich only new or previously failed songs.
 
 ### 2. Build and Deploy (`deploy.yml`)
 
@@ -270,7 +270,7 @@ The ConfigCat SDK key is stored as a GitHub Secret:
 
 ## Manual Song Overrides
 
-If MusicBrainz returns incorrect data for a specific song, add a manual override in `pipeline/input/manual-overrides.json`:
+If AI enrichment returns incorrect data for a specific song, add a manual override in `pipeline/input/manual-overrides.json`:
 
 ```json
 {
@@ -285,7 +285,7 @@ If MusicBrainz returns incorrect data for a specific song, add a manual override
 }
 ```
 
-Overrides are applied after the MusicBrainz lookup and take precedence over automatically fetched values.
+The pipeline applies overrides after AI enrichment. Overrides take precedence over AI values.
 
 ## Configuration
 
@@ -327,7 +327,7 @@ Complete these one-time steps to publish `stage` builds to `https://stage.zyleta
    Paste `/tmp/stage_deploy_key.pub` and enable **Allow write access**.
 4. Open `kruzyk/zyleta-karaoke`, select **Settings**, **Secrets and variables**, **Actions**, and **New repository secret**.
    Name the secret `STAGE_DEPLOY_KEY` and paste the full contents of `/tmp/stage_deploy_key`.
-5. Delete both local key files from your computer:
+5. Remove both local key files from your computer:
    ```bash
    rm -f /tmp/stage_deploy_key /tmp/stage_deploy_key.pub
    ```

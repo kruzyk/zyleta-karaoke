@@ -18,7 +18,7 @@ function foldDiacritics(value: string): string {
 /**
  * Normalize a string for deduplication comparison.
  * Keeps letters and numbers of any script. Removes accents, punctuation,
- * and whitespace. Lowercases the result.
+ * and whitespace. Converts the result to lowercase.
  */
 export function normalizeForDedup(value: string): string {
   return foldDiacritics(value)

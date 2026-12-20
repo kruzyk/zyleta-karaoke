@@ -59,14 +59,15 @@
   align-items: baseline;
   gap: 0;
   flex: 1;
+  min-width: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .artist {
   color: var(--neon-primary);
   font-weight: 600;
   font-size: clamp(0.875rem, 3.5vw, 1rem);
-  white-space: nowrap;
 }
 
 .separator {

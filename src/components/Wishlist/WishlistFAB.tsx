@@ -9,6 +9,7 @@ interface WishlistFABProps {
   onOpen: () => void;
   onPositionChange: (x: number, y: number) => void;
   isHidden?: boolean;
+  buttonRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 const DRAG_THRESHOLD = 5;
@@ -19,6 +20,7 @@ export function WishlistFAB({
   onOpen,
   onPositionChange,
   isHidden = false,
+  buttonRef,
 }: WishlistFABProps) {
   const { t } = useTranslation();
   const isDraggingRef = useRef(false);
@@ -83,6 +85,7 @@ export function WishlistFAB({
 
   return (
     <button
+      ref={buttonRef}
       className={`${styles.fab}${isHidden ? ` ${styles.fabHidden}` : ''}`}
       style={{ left: position.x, top: position.y }}
       onPointerDown={handlePointerDown}

@@ -1,7 +1,7 @@
 /**
  * Generate OG image (1200x630 PNG) for social media link previews.
  *
- * Usage: npx tsx scripts/generate-og-image.ts
+ * Usage: npx tsx pipeline/generate-og-image.ts
  *
  * This creates public/og-image.png using SVG → PNG conversion via sharp.
  * Install sharp first: npm install -D sharp @types/sharp

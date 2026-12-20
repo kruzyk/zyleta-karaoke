@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Song, SortField } from '@/types/song';
 import { normalizeText } from '@/utils/normalize';
 import { stripLeadingQuote } from '@/utils/sort-key';
@@ -66,9 +67,7 @@ export function AlphabeticScroller({
   const [showBadge, setShowBadge] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isCoarse, setIsCoarse] = useState<boolean>(
-    () => window.matchMedia('(pointer: coarse)').matches,
-  );
+  const isCoarse = useMediaQuery('(pointer: coarse)');
 
   // letter → index of first song with that starting letter
   const letterMap = useMemo(() => {
@@ -107,13 +106,6 @@ export function AlphabeticScroller({
     ro.observe(nav);
     return () => ro.disconnect();
   }, [isVisible]);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(pointer: coarse)');
-    const handler = (e: MediaQueryListEvent) => setIsCoarse(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
 
   useEffect(() => {
     return () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { WishlistPanel } from '../WishlistPanel';
@@ -281,5 +281,43 @@ describe('WishlistPanel — modal focus', () => {
     fireEvent.animationEnd(screen.getByRole('dialog'));
 
     expect(trigger).toHaveFocus();
+  });
+
+  it('falls back to triggerRef when the captured opener is not connected on close', () => {
+    stubReducedMotion(true);
+    function FallbackHarness() {
+      const [isOpen, setIsOpen] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement>(null);
+      const openerRef = useRef<HTMLElement | null>(null);
+      return (
+        <>
+          <button ref={triggerRef} type="button">
+            Fallback trigger
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              openerRef.current = document.createElement('button');
+              setIsOpen(true);
+            }}
+          >
+            Open
+          </button>
+          <WishlistPanel
+            {...defaultProps}
+            isOpen={isOpen}
+            onClose={() => setIsOpen(false)}
+            openerRef={openerRef}
+            triggerRef={triggerRef}
+          />
+        </>
+      );
+    }
+
+    render(<FallbackHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    clickClose();
+
+    expect(screen.getByRole('button', { name: 'Fallback trigger' })).toHaveFocus();
   });
 });

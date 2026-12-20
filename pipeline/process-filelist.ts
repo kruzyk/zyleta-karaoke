@@ -508,7 +508,7 @@ export function buildEnrichedSongs(
 /**
  * Give each song the ID of the cached song that has the same artist and title.
  * The generic artist context and the manual overrides can change a name after the AI names a song.
- * Those steps compute a new ID. This step puts the saved ID back, so users keep their wishlists.
+ * Those steps compute a new ID. This step restores the saved ID so users keep their wishlists.
  */
 function restoreCachedIds(songs: Song[], cachedSongs: Song[]): Song[] {
   const idByKey = new Map<string, string>();
@@ -634,11 +634,7 @@ function findInconsistentArtists(songs: Song[]): Array<{ normalized: string; var
   const artistVariants = new Map<string, Set<string>>();
   for (const s of songs) {
     if (!s.artist) continue;
-    const normalized = s.artist
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^\p{L}\p{N}]/gu, '');
+    const normalized = normalizeForDedup(s.artist);
     if (!artistVariants.has(normalized)) artistVariants.set(normalized, new Set());
     artistVariants.get(normalized)!.add(s.artist);
   }

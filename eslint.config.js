@@ -7,7 +7,7 @@ import globals from 'globals';
 
 export default tseslint.config(
   // Global ignores
-  { ignores: ['dist/', 'scripts/', 'eslint.config.js'] },
+  { ignores: ['dist/', 'eslint.config.js'] },
 
   // Base configs
   js.configs.recommended,
