@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyGenericArtistContext,
   deduplicateSongsWithTracking,
@@ -221,13 +221,35 @@ describe('manual overrides', () => {
     expect(result[0].year).toBe(2019);
   });
 
-  it('ignores override country values that are not valid song countries', () => {
-    const result = applyManualOverrides([{ id: 'x', artist: 'X', title: 'Y' }], {
-      x: { country: 'PL', language: 'Klingon' },
-    });
+  it('ignores invalid override values and logs a warning for each one', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = applyManualOverrides([{ id: 'x', artist: 'X', title: 'Y' }], {
+        x: { country: 'Poland', language: 'PL' },
+      });
 
-    expect(result[0].country).toBe('PL');
-    expect(result[0].language).toBeUndefined();
+      expect(result[0].country).toBeUndefined();
+      expect(result[0].language).toBe('PL');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('"x"'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('country'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('"Poland"'));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('does not log a warning for valid or missing override values', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      applyManualOverrides([{ id: 'x', artist: 'X', title: 'Y' }], {
+        x: { country: 'PL', year: 2000 },
+      });
+
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('merges an overridden Mirami entry with the existing song without duplicate IDs', async () => {

@@ -75,9 +75,18 @@ export async function loadOverrides(
   }
 }
 
-function toSongCountry(value: string | undefined): SongCountry | undefined {
+function toSongCountry(
+  value: string | undefined,
+  songId: string,
+  field: 'country' | 'language',
+): SongCountry | undefined {
+  if (value === undefined) return undefined;
   const parsed = SongCountrySchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  if (parsed.success) return parsed.data;
+  console.warn(
+    `Manual override for song "${songId}" has an invalid ${field} "${value}". The override value is ignored.`,
+  );
+  return undefined;
 }
 
 export function applyManualOverrides(
@@ -93,8 +102,8 @@ export function applyManualOverrides(
 
     const artist = override.artist ?? song.artist;
     const title = override.title ?? song.title;
-    const country = toSongCountry(override.country);
-    const language = toSongCountry(override.language);
+    const country = toSongCountry(override.country, song.id, 'country');
+    const language = toSongCountry(override.language, song.id, 'language');
     const identityChanged = artist !== song.artist || title !== song.title;
 
     return {
