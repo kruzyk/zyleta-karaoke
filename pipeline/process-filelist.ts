@@ -646,7 +646,7 @@ function findInconsistentArtists(songs: Song[]): Array<{ normalized: string; var
 
 /** Make a value safe inside a Markdown table cell. */
 export function escapeMarkdownCell(value: string): string {
-  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return value.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 export function formatPipelineReport(report: PipelineReport): string {

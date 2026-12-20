@@ -1030,6 +1030,15 @@ describe('pipeline status and report helpers', () => {
     expect(markdown).toContain('- **ABBA** — Waterloo\n');
     expect(markdown).toContain('- **abba** — dancing queen (not enriched)\n');
   });
+
+  it('escapes backslashes in problematic song cells', () => {
+    const report = createEmptyReport(false, '2026-01-01T00:00:00.000Z');
+    report.problematicSongs = [{ artist: 'ABBA', title: 'Live\\Acoustic', issues: ['Trailing special chars'] }];
+
+    const markdown = formatPipelineReport(report);
+
+    expect(markdown).toContain('| ABBA | Live\\\\Acoustic | Trailing special chars |');
+  });
 });
 
 describe('songs.json catalog', () => {
