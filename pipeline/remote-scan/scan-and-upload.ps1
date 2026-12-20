@@ -6,7 +6,13 @@
 # 2. Scans one or more karaoke folders for media files
 # 3. Uploads the file list to GitHub (pipeline/input/raw-filelist.json)
 # 4. GitHub Actions automatically processes it into the final song list
+#
+# With -ForceRefresh the script starts one full AI refresh of all songs.
+# The upload commit contains [skip ci]. The push trigger stays silent.
+# The script then starts update-songs.yml once with force_refresh = true.
 # ============================================
+
+param([switch]$ForceRefresh)
 
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -28,6 +34,29 @@ function Write-Log {
         "SUCCESS" { Write-Host "  $Message" -ForegroundColor Green }
         "STEP"    { Write-Host "  $Message" -ForegroundColor Cyan }
         default   { Write-Host "  $Message" }
+    }
+}
+
+# Windows PowerShell 5.1 returns HttpWebResponse. PowerShell 7 returns HttpResponseMessage.
+# Both expose StatusCode as an enum. Return $null when the request got no response.
+function Get-HttpStatusCode {
+    param([Parameter(Mandatory = $true)]$ErrorRecord)
+    $response = $ErrorRecord.Exception.Response
+    if ($null -eq $response) { return $null }
+    try { return [int]$response.StatusCode } catch { return $null }
+}
+
+# Read the response body of a failed request in both PowerShell versions.
+function Get-HttpErrorBody {
+    param([Parameter(Mandatory = $true)]$ErrorRecord)
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        return $ErrorRecord.ErrorDetails.Message
+    }
+    try {
+        $reader = New-Object System.IO.StreamReader($ErrorRecord.Exception.Response.GetResponseStream())
+        try { return $reader.ReadToEnd() } finally { $reader.Close() }
+    } catch {
+        return $null
     }
 }
 
@@ -82,7 +111,8 @@ foreach ($fp in $folderPaths) {
     Write-Log "  folder: $fp"
 }
 Write-Log "repo: $repo"
-Write-Log "token: $(if ($token) { $token.Substring(0, [Math]::Min(10, $token.Length)) + '...' } else { '(pusty)' })"
+$tokenState = if ([string]::IsNullOrWhiteSpace($token)) { '(pusty)' } else { '(ustawiony)' }
+Write-Log "token: $tokenState"
 Write-Log "extensions: $($extensions -join ', ')"
 
 # --- Validate config ---
@@ -128,9 +158,8 @@ Write-Log "Poprawnych folderow: $($validFolders.Count) z $($folderPaths.Count)" 
 # Use List<object> instead of @() += for O(1) append (critical for 9000+ files)
 $files = [System.Collections.Generic.List[object]]::new()
 $totalAllFiles = 0
-# Build a HashSet for fast extension lookup
-$extSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($e in $extensions) { $extSet.Add($e) | Out-Null }
+# Lowercase the configured extensions once. The filter below compares lowercase names.
+$normalizedExtensions = @($extensions | ForEach-Object { $_.ToLowerInvariant() })
 
 foreach ($folder in $validFolders) {
     $folderName = Split-Path -Leaf $folder
@@ -147,7 +176,10 @@ foreach ($folder in $validFolders) {
 
     $folderFileCount = 0
     foreach ($f in $allFiles) {
-        if ($extSet.Contains($f.Extension) -and $f.Extension -ne '.mp3') {
+        # Exclude .mp3 on purpose. A CD+G karaoke track is a .cdg file with a paired .mp3 audio file.
+        # The .cdg file counts as the song. The .mp3 file would add a duplicate.
+        $ext = $f.Extension.ToLowerInvariant()
+        if ($ext -in $normalizedExtensions -and $ext -ne '.mp3') {
             $files.Add(@{
                 filename     = $f.Name
                 sourceFolder = $folderName
@@ -160,8 +192,8 @@ foreach ($folder in $validFolders) {
 
     if ($folderFileCount -eq 0) {
         $existingExts = $allFiles | Group-Object { $_.Extension.ToLower() } | Sort-Object Count -Descending | Select-Object -First 5
-        foreach ($ext in $existingExts) {
-            Write-Log "    Znalezione rozszerzenie: $($ext.Name) - $($ext.Count) plikow"
+        foreach ($extGroup in $existingExts) {
+            Write-Log "    Znalezione rozszerzenie: $($extGroup.Name) - $($extGroup.Count) plikow"
         }
     }
 }
@@ -210,30 +242,60 @@ try {
 # --- Check if file already exists on GitHub (need SHA for update) ---
 Write-Log "Lacze z GitHub..." "STEP"
 
-$apiUrl = "https://api.github.com/repos/$repo/contents/pipeline/input/raw-filelist.json"
+$contentsUrl = "https://api.github.com/repos/$repo/contents/pipeline/input/raw-filelist.json"
+# The Git Trees API has no 1 MB limit. The Contents API returns an error for a file over 1 MB.
+$treeUrl = "https://api.github.com/repos/$repo/git/trees/master:pipeline/input"
 $headers = @{
-    "Authorization" = "Bearer $token"
+    "Authorization" = "Bearer $($config.githubToken)"
     "Accept"        = "application/vnd.github.v3+json"
     "User-Agent"    = "ZyletaKaraoke-Scanner/1.0"
 }
 
-Write-Log "API URL: $apiUrl"
+Write-Log "API URL: $contentsUrl"
+Write-Log "Tree URL: $treeUrl"
 
 $existingSha = $null
 try {
-    $existing = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get -ErrorAction Stop
-    $existingSha = $existing.sha
-    Write-Log "Istniejacy plik SHA: $existingSha"
+    $tree = Invoke-RestMethod -Uri $treeUrl -Headers $headers -Method Get -ErrorAction Stop
+    $existingEntry = @($tree.tree) | Where-Object { $_.path -eq 'raw-filelist.json' -and $_.type -eq 'blob' } | Select-Object -First 1
+    if ($existingEntry) {
+        $existingSha = $existingEntry.sha
+        Write-Log "Istniejacy plik SHA: $existingSha"
+    } else {
+        Write-Log "Plik nie istnieje na GitHub - zostanie utworzony"
+    }
 } catch {
-    $statusCode = $_.Exception.Response.StatusCode.value__
-    Write-Log "Plik nie istnieje na GitHub (status: $statusCode) -zostanie utworzony"
+    $statusCode = Get-HttpStatusCode $_
+    # Only 404 means the file or its folder is missing. Any other error stops the script.
+    if ($statusCode -eq 404) {
+        Write-Log "Plik nie istnieje na GitHub (status: $statusCode) - zostanie utworzony"
+    } else {
+        Write-Log "Nie udalo sie sprawdzic istniejacego pliku na GitHub!" "ERROR"
+        Write-Log "HTTP Status: $statusCode" "ERROR"
+        Write-Log "Response: $(Get-HttpErrorBody $_)" "ERROR"
+        Write-Log "Exception: $($_.Exception.Message)" "ERROR"
+        Write-Host ""
+        Write-Host "  Sprawdz:" -ForegroundColor Yellow
+        Write-Host "  - Czy token jest poprawny i nie wygasl? (401)" -ForegroundColor Yellow
+        Write-Host "  - Czy token ma uprawnienie Contents: Read and write? (403)" -ForegroundColor Yellow
+        Write-Host "  - Czy GitHub dziala? Przy bledzie 5xx sprobuj ponownie pozniej." -ForegroundColor Yellow
+        Write-Host ""
+        Write-Host "  Szczegoly bledu w: $logFile" -ForegroundColor Yellow
+        exit 1
+    }
 }
 
 # --- Upload to GitHub ---
 Write-Log "Wysylam liste plikow do GitHub..." "STEP"
 
+$commitMessage = "chore: update raw file list [$fileCount files]"
+if ($ForceRefresh) {
+    # [skip ci] stops the push trigger. The dispatch below starts the one forced run.
+    $commitMessage = "$commitMessage [skip ci]"
+}
+
 $body = @{
-    message = "chore: update raw file list [$fileCount files]"
+    message = $commitMessage
     content = $base64Content
     branch  = "master"
 }
@@ -246,27 +308,15 @@ $jsonBody = $body | ConvertTo-Json -Compress
 Write-Log "Request body: $($jsonBody.Length) znakow"
 
 try {
-    $response = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Put -Body $jsonBody -ContentType "application/json; charset=utf-8" -ErrorAction Stop
+    $response = Invoke-RestMethod -Uri $contentsUrl -Headers $headers -Method Put -Body $jsonBody -ContentType "application/json; charset=utf-8" -ErrorAction Stop
     Write-Log "SUKCES! Lista $fileCount piosenek wyslana do GitHub." "SUCCESS"
     Write-Log "Commit URL: $($response.commit.html_url)"
     Write-Host ""
-    Write-Host "  GitHub Actions automatycznie przetworzy liste" -ForegroundColor Gray
-    Write-Host "  i zaktualizuje strone w ciagu kilku minut." -ForegroundColor Gray
-    Write-Host ""
     Write-Host "  Commit: $($response.commit.html_url)" -ForegroundColor Gray
 } catch {
-    $statusCode = $null
-    $responseBody = $null
-    try {
-        $statusCode = $_.Exception.Response.StatusCode.value__
-        $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-        $responseBody = $reader.ReadToEnd()
-        $reader.Close()
-    } catch {}
-
     Write-Log "Nie udalo sie wyslac do GitHub!" "ERROR"
-    Write-Log "HTTP Status: $statusCode" "ERROR"
-    Write-Log "Response: $responseBody" "ERROR"
+    Write-Log "HTTP Status: $(Get-HttpStatusCode $_)" "ERROR"
+    Write-Log "Response: $(Get-HttpErrorBody $_)" "ERROR"
     Write-Log "Exception: $($_.Exception.Message)" "ERROR"
     Write-Log "Stack trace: $($_.ScriptStackTrace)" "ERROR"
     Write-Host ""
@@ -277,6 +327,41 @@ try {
     Write-Host ""
     Write-Host "  Szczegoly bledu w: $logFile" -ForegroundColor Yellow
     exit 1
+}
+
+# --- Start the full AI refresh (only with -ForceRefresh) ---
+if ($ForceRefresh) {
+    Write-Log "Uruchamiam workflow pelnej aktualizacji (force_refresh)..." "STEP"
+
+    $dispatchBody = @{
+        ref    = "master"
+        inputs = @{ force_refresh = "true" }
+    } | ConvertTo-Json -Depth 3 -Compress
+
+    try {
+        Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/actions/workflows/update-songs.yml/dispatches" -Headers $headers -Method Post -Body $dispatchBody -ContentType "application/json; charset=utf-8" -ErrorAction Stop | Out-Null
+        Write-Log "Workflow pelnej aktualizacji uruchomiony." "SUCCESS"
+        Write-Host ""
+        Write-Host "  GitHub Actions przetworzy WSZYSTKIE piosenki ponownie z uzyciem AI." -ForegroundColor Gray
+        Write-Host "  Postep: https://github.com/$repo/actions" -ForegroundColor Gray
+    } catch {
+        Write-Log "Lista zostala wyslana, ale workflow NIE zostal uruchomiony!" "ERROR"
+        Write-Log "HTTP Status: $(Get-HttpStatusCode $_)" "ERROR"
+        Write-Log "Response: $(Get-HttpErrorBody $_)" "ERROR"
+        Write-Log "Exception: $($_.Exception.Message)" "ERROR"
+        Write-Host ""
+        Write-Host "  Do pelnej aktualizacji token musi miec uprawnienie Actions: Read and write." -ForegroundColor Yellow
+        Write-Host "  Commit ma znacznik [skip ci], wiec nic nie uruchomi sie samo." -ForegroundColor Yellow
+        Write-Host "  Uruchom workflow 'update-songs' recznie w: https://github.com/$repo/actions" -ForegroundColor Yellow
+        Write-Host "  (Run workflow, force_refresh = true)." -ForegroundColor Yellow
+        Write-Host ""
+        Write-Host "  Szczegoly bledu w: $logFile" -ForegroundColor Yellow
+        exit 1
+    }
+} else {
+    Write-Host ""
+    Write-Host "  GitHub Actions automatycznie przetworzy liste" -ForegroundColor Gray
+    Write-Host "  i zaktualizuje strone w ciagu kilku minut." -ForegroundColor Gray
 }
 
 Write-Log "Zakonczono pomyslnie"
