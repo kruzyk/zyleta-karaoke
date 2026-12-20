@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Song, SortField } from '@/types/song';
+import { normalizeText } from '@/utils/normalize';
 import { stripLeadingQuote } from '@/utils/sort-key';
 import styles from './AlphabeticScroller.module.css';
 
@@ -44,9 +45,11 @@ const ALL_LETTERS = [
 // Minimum pixel height per letter slot — below this letters start overlapping
 const MIN_SLOT_PX = 13;
 
-function getSortKey(song: Song, sortField: SortField): string {
+// Polish initials share the bucket of their base letter (Ł → L, Ś → S).
+function getLetter(song: Song, sortField: SortField): string {
   const raw = sortField === 'artist' ? song.artist : song.title;
-  return stripLeadingQuote(raw).toUpperCase();
+  const initial = normalizeText(stripLeadingQuote(raw)).charAt(0).toUpperCase();
+  return /^[A-Z]$/.test(initial) ? initial : '#';
 }
 
 export function AlphabeticScroller({
@@ -56,6 +59,7 @@ export function AlphabeticScroller({
   onScrollToIndex,
 }: AlphabeticScrollerProps) {
   const { t } = useTranslation();
+  const isVisible = songs.length > 20;
   const navRef = useRef<HTMLElement>(null);
   const [navHeight, setNavHeight] = useState(0);
   const [dragLetter, setDragLetter] = useState<string | null>(null);
@@ -69,8 +73,7 @@ export function AlphabeticScroller({
   const letterMap = useMemo(() => {
     const map = new Map<string, number>();
     songs.forEach((song, i) => {
-      const key = getSortKey(song, sortField);
-      const letter = /^[A-Z]/.test(key) ? key[0] : '#';
+      const letter = getLetter(song, sortField);
       if (!map.has(letter)) map.set(letter, i);
     });
     return map;
@@ -92,16 +95,17 @@ export function AlphabeticScroller({
     return ALL_LETTERS.filter((_, i) => i % step === 0);
   }, [navHeight]);
 
-  // Track nav height so visibleLetters adapts on resize
+  // Track nav height so visibleLetters adapts on resize.
+  // The nav is not in the DOM while the list has 20 songs or fewer, so observe again when it appears.
   useEffect(() => {
     const nav = navRef.current;
-    if (!nav) return;
+    if (!isVisible || !nav) return;
     const ro = new ResizeObserver((entries) => {
       setNavHeight(entries[0].contentRect.height);
     });
     ro.observe(nav);
     return () => ro.disconnect();
-  }, []);
+  }, [isVisible]);
 
   useEffect(() => {
     const mq = window.matchMedia('(pointer: coarse)');
@@ -127,7 +131,7 @@ export function AlphabeticScroller({
     return active;
   }, [sortedLetterEntries, topVisibleIndex]);
 
-  if (songs.length <= 20) return null;
+  if (!isVisible) return null;
 
   // Track mode: coarse pointer and 44px-tall buttons would overflow the nav
   const isTrackMode = isCoarse && navHeight > 0 && navHeight / 44 < ALL_LETTERS.length;
@@ -183,9 +187,12 @@ export function AlphabeticScroller({
     navigateToY(e.clientY);
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    e.currentTarget.releasePointerCapture(e.pointerId);
+  const endDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     setDragLetter(null);
+    if (hideBadgeTimerRef.current !== null) clearTimeout(hideBadgeTimerRef.current);
     hideBadgeTimerRef.current = setTimeout(() => {
       setShowBadge(false);
       hideBadgeTimerRef.current = null;
@@ -216,7 +223,8 @@ export function AlphabeticScroller({
       tabIndex={isTrackMode ? 0 : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
       onKeyDown={handleKeyDown}
     >
       <span className={styles.srOnly} aria-live="polite" aria-atomic="true">
@@ -254,8 +262,15 @@ export function AlphabeticScroller({
             <button
               key={letter}
               className={`${styles.letter} ${!hasMatch ? styles.letterDisabled : ''} ${isActive ? styles.letterActive : ''}`}
-              // onClick fires for keyboard (Enter/Space); pointer nav is handled at nav level
-              onClick={hasMatch ? () => onScrollToIndex(letterMap.get(letter)!) : undefined}
+              // Pointer presses (detail > 0) already navigate at nav level.
+              // Keyboard and assistive technology clicks have detail 0.
+              onClick={
+                hasMatch
+                  ? (e) => {
+                      if (e.detail === 0) onScrollToIndex(letterMap.get(letter)!);
+                    }
+                  : undefined
+              }
               disabled={!hasMatch}
               tabIndex={hasMatch ? 0 : -1}
               aria-label={t('alphabeticScroller.scrollTo', { letter })}

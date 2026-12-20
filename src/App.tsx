@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header/Header';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
@@ -18,13 +18,38 @@ import styles from './App.module.css';
 function AppContent() {
   const { t } = useTranslation();
   const { theme, toggleTheme } = useTheme();
-  const { songs, allSongs, isLoading, error, retry, sortField, setSortField } = useSongs();
+  const { songs, isLoading, error, retry, sortField, setSortField } = useSongs();
   const featureFlags = useFeatureFlags();
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isToolbarHidden, setIsToolbarHidden] = useState(false);
   const handleScrollHide = useCallback((hidden: boolean) => setIsToolbarHidden(hidden), []);
-  const { wishlistedIds, toggleSong, removeSong, clearAll, fabPosition, saveFabPosition } =
-    useWishlist();
+  const {
+    wishlistedIds,
+    toggleSong,
+    removeSong,
+    clearAll,
+    pruneStaleIds,
+    fabPosition,
+    saveFabPosition,
+  } = useWishlist();
+
+  const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
+  // The wishlist order stays. An id that is not in the song list is skipped.
+  const wishlistSongs = useMemo(
+    () =>
+      wishlistedIds.flatMap((id) => {
+        const song = songsById.get(id);
+        return song ? [song] : [];
+      }),
+    [wishlistedIds, songsById],
+  );
+  const wishlistCount = wishlistSongs.length;
+
+  // Remove ids of deleted songs after the songs load. An empty list means loading or a load error.
+  useEffect(() => {
+    if (isLoading || songs.length === 0) return;
+    pruneStaleIds(new Set(songsById.keys()));
+  }, [isLoading, songs.length, songsById, pruneStaleIds]);
 
   const {
     filter,
@@ -36,7 +61,7 @@ function AppContent() {
     setCountryFilter,
     search,
     displaySongs,
-  } = useDisplaySongs(songs, allSongs, featureFlags);
+  } = useDisplaySongs(songs, featureFlags);
 
   return (
     <div className={styles.app}>
@@ -94,9 +119,9 @@ function AppContent() {
 
       {featureFlags.wishlist && (
         <>
-          {wishlistedIds.length > 0 && !isWishlistOpen && (
+          {wishlistCount > 0 && !isWishlistOpen && (
             <WishlistFAB
-              count={wishlistedIds.length}
+              count={wishlistCount}
               position={fabPosition}
               onOpen={() => setIsWishlistOpen(true)}
               onPositionChange={saveFabPosition}
@@ -105,9 +130,7 @@ function AppContent() {
           <WishlistPanel
             isOpen={isWishlistOpen}
             onClose={() => setIsWishlistOpen(false)}
-            songs={songs
-              .filter((s) => wishlistedIds.includes(s.id))
-              .sort((a, b) => wishlistedIds.indexOf(a.id) - wishlistedIds.indexOf(b.id))}
+            songs={wishlistSongs}
             onDelete={removeSong}
             onClearAll={clearAll}
           />

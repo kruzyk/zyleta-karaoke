@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, fireEvent, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { act, render, fireEvent, screen } from '@testing-library/react';
 import { WishlistItem } from '../WishlistItem';
 import type { Song } from '@/types/song';
 
@@ -10,6 +10,27 @@ vi.mock('react-i18next', () => ({
 }));
 
 const song: Song = { id: '1', title: 'Bohemian Rhapsody', artist: 'Queen' };
+
+// Returns a function that changes the pointer type and notifies the subscribers.
+function stubPointerFine(initial: boolean) {
+  let matches = initial;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return query === '(pointer: fine)' && matches;
+    },
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+  }));
+  return (next: boolean) => {
+    matches = next;
+    listeners.forEach((listener) => listener());
+  };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('WishlistItem — renders correctly', () => {
   it('renders song artist and title', () => {
@@ -32,7 +53,69 @@ describe('WishlistItem — renders correctly', () => {
   });
 });
 
+describe('WishlistItem — fine pointer (bug-010)', () => {
+  it('ignores pointer moves and does not capture the pointer under a fine pointer', () => {
+    stubPointerFine(true);
+    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    const content = container.querySelector('[class*="content"]') as HTMLElement;
+    const setPointerCapture = vi.fn();
+    content.setPointerCapture = setPointerCapture;
+
+    fireEvent.pointerDown(content, { clientX: 200, clientY: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(content, { clientX: 190, clientY: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(content, { clientX: 100, clientY: 100, pointerId: 1, buttons: 1 });
+
+    expect(setPointerCapture).not.toHaveBeenCalled();
+    expect(content.style.transform).toBe('translateX(0px)');
+  });
+
+  it('shows the delete button to assistive technology under a fine pointer', () => {
+    stubPointerFine(true);
+    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    const deleteZone = container.querySelector('[class*="deleteZone"]') as HTMLElement;
+
+    expect(deleteZone).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('button', { name: 'wishlist.deleteItem' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+  });
+
+  it('follows a change of the pointer type after the first render', () => {
+    const setPointerFine = stubPointerFine(false);
+    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    const deleteZone = container.querySelector('[class*="deleteZone"]') as HTMLElement;
+    expect(deleteZone).toHaveAttribute('aria-hidden', 'true');
+
+    act(() => setPointerFine(true));
+
+    expect(deleteZone).not.toHaveAttribute('aria-hidden');
+  });
+});
+
+describe('WishlistItem — swipe under a coarse pointer', () => {
+  beforeEach(() => {
+    stubPointerFine(false);
+  });
+
+  it('reveals the delete zone when the swipe passes the threshold', () => {
+    const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
+    const content = container.querySelector('[class*="content"]') as HTMLElement;
+
+    fireEvent.pointerDown(content, { clientX: 200, clientY: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(content, { clientX: 160, clientY: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(content, { clientX: 100, clientY: 100, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(content, { pointerId: 1 });
+
+    expect(content.style.transform).toBe('translateX(-96px)');
+  });
+});
+
 describe('WishlistItem — swipe reset on pointercancel', () => {
+  beforeEach(() => {
+    stubPointerFine(false);
+  });
+
   it('resets translateX and transition on pointercancel', () => {
     const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
     const content = container.querySelector('[class*="content"]') as HTMLElement;
@@ -64,6 +147,10 @@ describe('WishlistItem — swipe reset on pointercancel', () => {
 });
 
 describe('WishlistItem — swipe aborts on vertical scroll intent', () => {
+  beforeEach(() => {
+    stubPointerFine(false);
+  });
+
   it('does not activate swipe when vertical movement dominates', () => {
     const { container } = render(<WishlistItem song={song} onDelete={vi.fn()} />);
     const content = container.querySelector('[class*="content"]') as HTMLElement;

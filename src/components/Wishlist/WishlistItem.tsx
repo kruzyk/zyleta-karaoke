@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Song } from '@/types/song';
 import styles from './WishlistItem.module.css';
@@ -13,13 +13,22 @@ interface WishlistItemProps {
 
 const REVEAL_THRESHOLD = 48;
 const MAX_REVEAL = 96;
-const IS_MOUSE_DEVICE =
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(pointer: fine)').matches;
+const FINE_POINTER_QUERY = '(pointer: fine)';
+
+function subscribeToFinePointer(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {};
+  const mq = window.matchMedia(FINE_POINTER_QUERY);
+  mq.addEventListener?.('change', onChange);
+  return () => mq.removeEventListener?.('change', onChange);
+}
+
+function getFinePointer(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia(FINE_POINTER_QUERY).matches;
+}
 
 export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: WishlistItemProps) {
   const { t } = useTranslation();
+  const isFinePointer = useSyncExternalStore(subscribeToFinePointer, getFinePointer, () => false);
   const [translateX, setTranslateX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
@@ -33,16 +42,21 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     setIsRevealed(false);
   }
 
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (IS_MOUSE_DEVICE) return;
-    startXRef.current = e.clientX;
-    startYRef.current = e.clientY;
-    swipeActiveRef.current = false;
-    scrollLockedRef.current = false;
-  }, []);
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isFinePointer) return;
+      startXRef.current = e.clientX;
+      startYRef.current = e.clientY;
+      swipeActiveRef.current = false;
+      scrollLockedRef.current = false;
+    },
+    [isFinePointer],
+  );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      // A fine pointer does not swipe. It never records a start point in pointerdown.
+      if (isFinePointer) return;
       if (e.buttons === 0) return;
       if (scrollLockedRef.current) return;
 
@@ -75,7 +89,7 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
       const raw = base + (startXRef.current - e.clientX);
       setTranslateX(Math.max(0, Math.min(raw, MAX_REVEAL)));
     },
-    [isRevealed, onTap],
+    [isFinePointer, isRevealed, onTap],
   );
 
   const handlePointerUp = useCallback(() => {
@@ -116,11 +130,11 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
 
   return (
     <div className={styles.wrapper} role="listitem">
-      <div className={styles.deleteZone} aria-hidden={IS_MOUSE_DEVICE ? undefined : 'true'}>
+      <div className={styles.deleteZone} aria-hidden={isFinePointer ? undefined : 'true'}>
         <button
           className={styles.deleteButton}
           onClick={handleDeleteClick}
-          tabIndex={IS_MOUSE_DEVICE || isRevealed ? 0 : -1}
+          tabIndex={isFinePointer || isRevealed ? 0 : -1}
           type="button"
           aria-label={t('wishlist.deleteItem')}
         >

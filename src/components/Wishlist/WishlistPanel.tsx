@@ -27,28 +27,17 @@ export function WishlistPanel({
   onClearAll,
 }: WishlistPanelProps) {
   const { t } = useTranslation();
-  const [isMounted, setIsMounted] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  const prevIsOpenRef = useRef(isOpen);
-  const prevIsOpen = prevIsOpenRef.current;
-  prevIsOpenRef.current = isOpen;
+  const isVisible = isOpen || isClosing;
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  if (isOpen && !isMounted) setIsMounted(true);
-  if (!prevIsOpen && isOpen && isClosing) setIsClosing(false); // re-opened while closing animation played
-  if (!isOpen && isMounted && !isClosing) {
-    if (prefersReducedMotion()) setIsMounted(false);
-    else setIsClosing(true);
-  }
-
   const finishClose = useCallback(() => {
-    setIsMounted(false);
     setIsClosing(false);
     onCloseRef.current();
   }, []);
@@ -82,15 +71,15 @@ export function WishlistPanel({
   }, [t, onClearAll]);
 
   useEffect(() => {
-    if (!isMounted) return;
+    if (!isVisible) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') handleClose();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isMounted, handleClose]);
+  }, [isVisible, handleClose]);
 
-  if (!isMounted) return null;
+  if (!isVisible) return null;
 
   return (
     <div

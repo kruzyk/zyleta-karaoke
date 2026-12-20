@@ -38,6 +38,7 @@
       "decades": "Decades"
     },
     "decade": {
+      "pre60s": "Pre-60s",
       "60s": "60s",
       "70s": "70s",
       "80s": "80s",

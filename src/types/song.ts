@@ -24,7 +24,7 @@ export type Language = 'en' | 'pl';
 
 // Filter chip types
 export type MainFilter = 'all' | 'international' | 'polish' | 'decades';
-export type DecadeFilter = '60s' | '70s' | '80s' | '90s' | '00s' | '10s' | '20s';
+export type DecadeFilter = 'pre60s' | '60s' | '70s' | '80s' | '90s' | '00s' | '10s' | '20s';
 
 export interface FilterState {
   main: MainFilter;

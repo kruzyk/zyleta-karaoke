@@ -1,75 +1,21 @@
-import Fuse, { type IFuseOptions } from 'fuse.js';
+import type Fuse from 'fuse.js';
+import type { IFuseOptions } from 'fuse.js';
 import type { Song } from '@/types/song';
+import { normalizeText } from './normalize';
 
-/**
- * Normalize a string for comparison:
- * - lowercase
- * - strip diacritics (ś→s, ó→o, ą→a, etc.)
- */
-function normalize(str: string): string {
-  return str
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+interface IndexedSong {
+  song: Song;
+  artist: string;
+  title: string;
+  artistWords: string[];
+  titleWords: string[];
+  haystack: string;
 }
 
-/**
- * Check if any word in `text` starts with `prefix`.
- * Words are split on spaces, hyphens, slashes, dots, parentheses, etc.
- *
- * Examples (prefix = "man"):
- *   "Varius Manx"       → true  ("Manx" starts with "man")
- *   "Man In The Mirror"  → true  ("Man" starts with "man")
- *   "Enter Sandman"      → false ("man" is a suffix, not a word start)
- *   "Bad Romance"        → false ("man" is in the middle of "Romance")
- *   "No Woman No Cry"    → false ("man" is in the middle of "Woman")
- */
-function wordPrefixMatch(text: string, prefix: string): boolean {
-  const normalized = normalize(text);
-  const p = normalize(prefix);
+const WORD_SEPARATORS = /[\s/.()'"-]+/;
+const NON_WORD_CHARACTER = /[^\p{L}\p{N}\s]/u;
 
-  // Split on word boundaries: spaces, hyphens, slashes, dots, parens, apostrophes
-  const words = normalized.split(/[\s/.()'"-]+/);
-  return words.some((word) => word.startsWith(p));
-}
-
-/**
- * Check if query contains special characters that are used as word separators.
- * When searching for these characters we need substring match instead of word-prefix.
- */
-function hasSpecialChars(query: string): boolean {
-  return /[/.()'"-]/.test(query);
-}
-
-/**
- * Simple substring match (case-insensitive, accent-insensitive).
- * Used when query contains special characters like (, ), ", etc.
- */
-function substringSearch(songs: Song[], query: string): Song[] {
-  const q = normalize(query);
-  return songs.filter(
-    (song) => normalize(song.artist).includes(q) || normalize(song.title).includes(q),
-  );
-}
-
-/**
- * Primary search: word-prefix match (case-insensitive, accent-insensitive).
- * Falls back to substring match when query contains special characters.
- */
-function wordPrefixSearch(songs: Song[], query: string): Song[] {
-  if (hasSpecialChars(query)) {
-    return substringSearch(songs, query);
-  }
-  return songs.filter(
-    (song) => wordPrefixMatch(song.artist, query) || wordPrefixMatch(song.title, query),
-  );
-}
-
-/**
- * Fallback search: Fuse.js fuzzy matching for typo tolerance.
- * Only used when word-prefix search returns no results.
- */
-const fuseOptions: IFuseOptions<Song> = {
+const fuseOptions: IFuseOptions<IndexedSong> = {
   keys: [
     { name: 'artist', weight: 0.6 },
     { name: 'title', weight: 0.4 },
@@ -81,27 +27,97 @@ const fuseOptions: IFuseOptions<Song> = {
   shouldSort: true,
 };
 
-export function createSearchIndex(songs: Song[]): Fuse<Song> {
-  return new Fuse(songs, fuseOptions);
+const indexCache = new WeakMap<Song[], IndexedSong[]>();
+const fuseCache = new WeakMap<Song[], Fuse<IndexedSong>>();
+let fuseModulePromise: Promise<typeof import('fuse.js')> | null = null;
+
+function splitWords(text: string): string[] {
+  return text.split(WORD_SEPARATORS).filter(Boolean);
+}
+
+function getIndex(songs: Song[]): IndexedSong[] {
+  let index = indexCache.get(songs);
+  if (!index) {
+    index = songs.map((song) => {
+      const artist = normalizeText(song.artist);
+      const title = normalizeText(song.title);
+      return {
+        song,
+        artist,
+        title,
+        artistWords: splitWords(artist),
+        titleWords: splitWords(title),
+        haystack: `${artist} ${title}`,
+      };
+    });
+    indexCache.set(songs, index);
+  }
+  return index;
+}
+
+function getTokens(query: string): string[] {
+  const normalized = normalizeText(query);
+  return normalized ? normalized.split(/\s+/) : [];
 }
 
 /**
- * Two-tier search strategy:
- * 1. Word-prefix match — any word in artist/title starts with query
- * 2. Fuzzy match via Fuse.js — only if tier 1 returns nothing (handles typos)
+ * Tier 1a: every query word is the start of an artist word or a title word.
+ * A query word with a special character, such as "AC/DC" or "2+1", is a substring match.
  */
-export function searchSongs(
-  index: Fuse<Song>,
-  query: string,
-  allSongs: Song[],
-): Song[] {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
+function matchesWordPrefixes(entry: IndexedSong, tokens: string[]): boolean {
+  return tokens.every((token) => {
+    if (NON_WORD_CHARACTER.test(token)) return entry.haystack.includes(token);
+    return (
+      entry.artistWords.some((word) => word.startsWith(token)) ||
+      entry.titleWords.some((word) => word.startsWith(token))
+    );
+  });
+}
 
-  // Tier 1: Word-prefix match
-  const matched = wordPrefixSearch(allSongs, trimmed);
-  if (matched.length > 0) return matched;
+/** Tier 1b: every query word is a substring of the artist and title text. */
+function matchesSubstrings(entry: IndexedSong, tokens: string[]): boolean {
+  return tokens.every((token) => entry.haystack.includes(token));
+}
 
-  // Tier 2: Fuzzy fallback (typos like "Metalica" → "Metallica")
-  return index.search(trimmed).map((result) => result.item);
+/**
+ * Fast search for exact input. It runs on every keystroke and keeps the input order.
+ * Tier 1a finds word prefixes. Tier 1b runs only when tier 1a finds nothing.
+ */
+export function searchTier1(songs: Song[], query: string): Song[] {
+  const tokens = getTokens(query);
+  if (tokens.length === 0) return [];
+
+  const index = getIndex(songs);
+  const prefixMatches = index.filter((entry) => matchesWordPrefixes(entry, tokens));
+  if (prefixMatches.length > 0) return prefixMatches.map((entry) => entry.song);
+
+  return index.filter((entry) => matchesSubstrings(entry, tokens)).map((entry) => entry.song);
+}
+
+function loadFuse(): Promise<typeof import('fuse.js')> {
+  if (!fuseModulePromise) {
+    fuseModulePromise = import('fuse.js').catch((error: unknown) => {
+      // Do not keep a failed load, so the next search can try again.
+      fuseModulePromise = null;
+      throw error;
+    });
+  }
+  return fuseModulePromise;
+}
+
+/**
+ * Tier 2: typo-tolerant search with fuse.js. The library loads on the first call.
+ * The result is in order of relevance.
+ */
+export async function searchFuzzy(songs: Song[], query: string): Promise<Song[]> {
+  const normalizedQuery = normalizeText(query);
+  if (!normalizedQuery) return [];
+
+  const { default: FuseConstructor } = await loadFuse();
+  let fuse = fuseCache.get(songs);
+  if (!fuse) {
+    fuse = new FuseConstructor(getIndex(songs), fuseOptions);
+    fuseCache.set(songs, fuse);
+  }
+  return fuse.search(normalizedQuery).map((result) => result.item.song);
 }

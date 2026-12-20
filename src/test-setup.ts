@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 if (typeof Element !== 'undefined') {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
+  Element.prototype.hasPointerCapture = () => false;
 }
 
 // jsdom does not implement AnimationEvent. Without it, React listens for the
