@@ -18,3 +18,13 @@
   color: #5c3c00;
   border-bottom-color: #b45309;
 }
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

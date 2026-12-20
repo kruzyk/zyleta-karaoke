@@ -59,10 +59,21 @@ jobs:
         run: npm run test
 
       - name: Build stage
-        run: npm run build:stage
+        run: |
+          VITE_STAGE_BUILD_SHA="$(git rev-parse --short HEAD)"
+          export VITE_STAGE_BUILD_SHA
+          for name in VITE_STAGE_BUILD_NUMBER VITE_STAGE_BUILD_SHA VITE_STAGE_BUILD_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is empty. The stage build needs all build identifier inputs."
+              exit 1
+            fi
+          done
+          npm run build:stage
         env:
           VITE_STAGE_CNAME: stage.zyletakaraoke.pl
           VITE_BASE_PATH: ''
+          VITE_STAGE_BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          VITE_STAGE_BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Verify stage dist
         run: node .github/scripts/verify-stage-dist.cjs dist stage.zyletakaraoke.pl

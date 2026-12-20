@@ -228,6 +228,20 @@ It runs a pull request deployment only when the head repository matches `kruzyk/
 The workflow does not pass `CONFIGCAT_SDK_KEY` or `VITE_CONFIGCAT_SDK_KEY`.
 The `stage` site uses the static feature flag defaults from `src/config.ts`.
 
+The workflow sets three build variables in the `Build stage` step:
+
+- `VITE_STAGE_BUILD_NUMBER` contains `<run_number>.<run_attempt>`. A repeated run for the same commit has a new attempt number.
+- `VITE_STAGE_BUILD_SHA` contains the short SHA of the checked-out revision. For a pull request, this revision can differ from the pull request head.
+- `VITE_STAGE_BUILD_URL` contains the URL of the GitHub Actions run.
+
+The step stops if one of these values is empty.
+
+The `stage` banner shows the build identifier, for example `STAGE — Test build · build 2.1 · 3a7dc5b`.
+The build number links to the GitHub Actions run.
+If a build fails before publication, the site keeps its previous identifier.
+A `stage` build outside GitHub Actions has no build variables. The banner then shows `STAGE — Test build (local)` and no link.
+The production site does not show the banner or the build identifier.
+
 Before the workflow publishes `dist/` to branch `gh-pages`, `.github/scripts/verify-stage-dist.cjs` checks the bundle:
 
 - `dist/CNAME` equals `stage.zyletakaraoke.pl`.
