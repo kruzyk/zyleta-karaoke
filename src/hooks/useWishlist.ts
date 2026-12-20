@@ -1,10 +1,11 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { safeGetItem, safeSetItem } from '@/utils/storage';
 
 const WISHLIST_KEY = 'zyleta-wishlist';
 const FAB_KEY = 'zyleta-wishlist-fab';
 
-const LEGACY_MOBILE_FAB_SIZE = 56;
-const FAB_WIDTH = 100;
+export const FAB_W = 100;
+export const FAB_H = 54;
 const FAB_GAP = 16;
 const DESKTOP_MIN_WIDTH = 900;
 const TOOLBAR_X_RATIO = 0.75;
@@ -15,27 +16,42 @@ interface FabPosition {
   y: number;
 }
 
+interface FabState {
+  position: FabPosition;
+  isSaved: boolean;
+}
+
 interface WishlistActions {
   wishlistedIds: string[];
   toggleSong: (id: string) => void;
   removeSong: (id: string) => void;
   clearAll: () => void;
+  pruneStaleIds: (validIds: ReadonlySet<string>) => void;
   fabPosition: FabPosition;
   saveFabPosition: (x: number, y: number) => void;
 }
 
-function clampToViewport(x: number, y: number): FabPosition {
+export function clampFabPosition(
+  x: number,
+  y: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): FabPosition {
   return {
-    x: Math.max(0, Math.min(x, window.innerWidth - LEGACY_MOBILE_FAB_SIZE)),
-    y: Math.max(0, Math.min(y, window.innerHeight - LEGACY_MOBILE_FAB_SIZE)),
+    x: Math.max(0, Math.min(x, viewportWidth - FAB_W)),
+    y: Math.max(0, Math.min(y, viewportHeight - FAB_H)),
   };
 }
 
+function clampToViewport(x: number, y: number): FabPosition {
+  return clampFabPosition(x, y, window.innerWidth, window.innerHeight);
+}
+
 function getDefaultFabPosition(): FabPosition {
-  const fallback = {
-    x: window.innerWidth - LEGACY_MOBILE_FAB_SIZE - FAB_GAP,
-    y: window.innerHeight - LEGACY_MOBILE_FAB_SIZE - FAB_GAP,
-  };
+  const fallback = clampToViewport(
+    window.innerWidth - FAB_W - FAB_GAP,
+    window.innerHeight - FAB_H - FAB_GAP,
+  );
 
   if (window.innerWidth < DESKTOP_MIN_WIDTH) return fallback;
 
@@ -44,14 +60,14 @@ function getDefaultFabPosition(): FabPosition {
 
   const rect = toolbar.getBoundingClientRect();
   return clampToViewport(
-    rect.left + rect.width * TOOLBAR_X_RATIO - FAB_WIDTH / 2,
+    rect.left + rect.width * TOOLBAR_X_RATIO - FAB_W / 2,
     rect.top - TOOLBAR_Y_OFFSET,
   );
 }
 
 function readWishlist(): string[] {
   try {
-    const stored = localStorage.getItem(WISHLIST_KEY);
+    const stored = safeGetItem(WISHLIST_KEY);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [];
@@ -61,10 +77,9 @@ function readWishlist(): string[] {
   }
 }
 
-function readFabPosition(): FabPosition {
+function parseFabPosition(stored: string | null): FabPosition | null {
+  if (!stored) return null;
   try {
-    const stored = localStorage.getItem(FAB_KEY);
-    if (!stored) return getDefaultFabPosition();
     const parsed: unknown = JSON.parse(stored);
     if (
       typeof parsed === 'object' &&
@@ -76,29 +91,54 @@ function readFabPosition(): FabPosition {
     ) {
       return clampToViewport((parsed as FabPosition).x, (parsed as FabPosition).y);
     }
-    return getDefaultFabPosition();
+    return null;
   } catch {
-    return getDefaultFabPosition();
+    return null;
   }
+}
+
+// A stored position that is not valid counts as not saved.
+function readFabState(): FabState {
+  const saved = parseFabPosition(safeGetItem(FAB_KEY));
+  if (saved) return { position: saved, isSaved: true };
+  return { position: getDefaultFabPosition(), isSaved: false };
 }
 
 export function useWishlist(): WishlistActions {
   const [wishlistedIds, setWishlistedIds] = useState<string[]>(readWishlist);
-  const hasSavedFabPositionRef = useRef(localStorage.getItem(FAB_KEY) !== null);
-  const [fabPosition, setFabPosition] = useState<FabPosition>(readFabPosition);
+  const [fab, setFab] = useState<FabState>(readFabState);
 
   useEffect(() => {
-    localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlistedIds));
+    safeSetItem(WISHLIST_KEY, JSON.stringify(wishlistedIds));
   }, [wishlistedIds]);
 
+  // Keep the button inside the viewport after a resize or an orientation change.
+  useEffect(() => {
+    const handleResize = () => {
+      setFab((prev) => {
+        const clamped = clampToViewport(prev.position.x, prev.position.y);
+        if (clamped.x === prev.position.x && clamped.y === prev.position.y) return prev;
+        return { ...prev, position: clamped };
+      });
+    };
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // The toggle callback keeps one identity. It reads the last committed state from this ref.
+  const committedRef = useRef({ isEmpty: wishlistedIds.length === 0, isFabSaved: fab.isSaved });
+  useLayoutEffect(() => {
+    committedRef.current = { isEmpty: wishlistedIds.length === 0, isFabSaved: fab.isSaved };
+  }, [wishlistedIds.length, fab.isSaved]);
+
   const toggleSong = useCallback((id: string) => {
-    setWishlistedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((sid) => sid !== id);
-      if (prev.length === 0 && !hasSavedFabPositionRef.current) {
-        setFabPosition(getDefaultFabPosition());
-      }
-      return [...prev, id];
-    });
+    // The first song of a new wishlist puts the button next to the toolbar.
+    if (committedRef.current.isEmpty && !committedRef.current.isFabSaved) {
+      setFab({ position: getDefaultFabPosition(), isSaved: false });
+    }
+    setWishlistedIds((prev) =>
+      prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id],
+    );
   }, []);
 
   const removeSong = useCallback((id: string) => {
@@ -109,12 +149,26 @@ export function useWishlist(): WishlistActions {
     setWishlistedIds([]);
   }, []);
 
-  const saveFabPosition = useCallback((x: number, y: number) => {
-    const clamped = clampToViewport(x, y);
-    setFabPosition(clamped);
-    hasSavedFabPositionRef.current = true;
-    localStorage.setItem(FAB_KEY, JSON.stringify(clamped));
+  const pruneStaleIds = useCallback((validIds: ReadonlySet<string>) => {
+    setWishlistedIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, []);
 
-  return { wishlistedIds, toggleSong, removeSong, clearAll, fabPosition, saveFabPosition };
+  const saveFabPosition = useCallback((x: number, y: number) => {
+    const clamped = clampToViewport(x, y);
+    setFab({ position: clamped, isSaved: true });
+    safeSetItem(FAB_KEY, JSON.stringify(clamped));
+  }, []);
+
+  return {
+    wishlistedIds,
+    toggleSong,
+    removeSong,
+    clearAll,
+    pruneStaleIds,
+    fabPosition: fab.position,
+    saveFabPosition,
+  };
 }

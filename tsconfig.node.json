@@ -19,6 +19,8 @@
   "include": [
     "vite.config.ts",
     "vitest.config.ts",
+    "vite-songs-plugin.ts",
+    "vite-songs-plugin.test.ts",
     "vite-stage-plugin.ts",
     "vite-stage-plugin.test.ts"
   ]

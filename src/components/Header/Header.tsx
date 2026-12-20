@@ -16,89 +16,89 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
-        <a
-          href={import.meta.env.BASE_URL}
-          className={styles.logoLink}
-          aria-label={t('header.title')}
-        >
-          <svg
-            viewBox="0 0 400 120"
-            xmlns="http://www.w3.org/2000/svg"
-            role="img"
-            aria-labelledby="logo-title"
-            className={styles.logo}
+        <h1 className={styles.brand}>
+          <a
+            href={import.meta.env.BASE_URL}
+            className={styles.logoLink}
+            aria-label={t('header.title')}
           >
-            <title id="logo-title">{t('header.title')}</title>
-            <defs>
-              <filter id="neon-glow-strong" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="4" result="blur1" />
-                <feFlood floodColor="var(--neon-primary)" floodOpacity="0.6" result="color" />
-                <feComposite in="color" in2="blur1" operator="in" result="glow1" />
-                <feGaussianBlur in="SourceGraphic" stdDeviation="1" result="blur2" />
-                <feFlood floodColor="var(--neon-secondary)" floodOpacity="0.3" result="color2" />
-                <feComposite in="color2" in2="blur2" operator="in" result="glow2" />
-                <feMerge>
-                  <feMergeNode in="glow1" />
-                  <feMergeNode in="glow2" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-              <filter id="neon-glow-subtle" x="-10%" y="-10%" width="120%" height="120%">
-                <feGaussianBlur stdDeviation="2" result="blur" />
-                <feFlood floodColor="var(--neon-secondary)" floodOpacity="0.4" result="color" />
-                <feComposite in="color" in2="blur" operator="in" result="glow" />
-                <feMerge>
-                  <feMergeNode in="glow" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-            <text
-              x="200"
-              y="55"
-              textAnchor="middle"
-              fontFamily="'Inter', sans-serif"
-              fontWeight="700"
-              fontSize="48"
-              letterSpacing="2"
-              fill="var(--neon-primary)"
-              filter="url(#neon-glow-strong)"
+            <svg
+              viewBox="0 0 400 120"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+              className={styles.logo}
             >
-              ŻYLETA
-            </text>
-            <text
-              x="200"
-              y="95"
-              textAnchor="middle"
-              fontFamily="'Inter', sans-serif"
-              fontWeight="500"
-              fontSize="28"
-              letterSpacing="8"
-              fill="var(--neon-secondary)"
-              filter="url(#neon-glow-subtle)"
-            >
-              KARAOKE
-            </text>
-            <line
-              x1="40"
-              y1="68"
-              x2="130"
-              y2="68"
-              stroke="var(--neon-tertiary)"
-              strokeWidth="1"
-              opacity="0.6"
-            />
-            <line
-              x1="270"
-              y1="68"
-              x2="360"
-              y2="68"
-              stroke="var(--neon-tertiary)"
-              strokeWidth="1"
-              opacity="0.6"
-            />
-          </svg>
-        </a>
+              <defs>
+                <filter id="neon-glow-strong" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="4" result="blur1" />
+                  <feFlood floodColor="var(--neon-primary)" floodOpacity="0.6" result="color" />
+                  <feComposite in="color" in2="blur1" operator="in" result="glow1" />
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="1" result="blur2" />
+                  <feFlood floodColor="var(--neon-secondary)" floodOpacity="0.3" result="color2" />
+                  <feComposite in="color2" in2="blur2" operator="in" result="glow2" />
+                  <feMerge>
+                    <feMergeNode in="glow1" />
+                    <feMergeNode in="glow2" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <filter id="neon-glow-subtle" x="-10%" y="-10%" width="120%" height="120%">
+                  <feGaussianBlur stdDeviation="2" result="blur" />
+                  <feFlood floodColor="var(--neon-secondary)" floodOpacity="0.4" result="color" />
+                  <feComposite in="color" in2="blur" operator="in" result="glow" />
+                  <feMerge>
+                    <feMergeNode in="glow" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <text
+                x="200"
+                y="55"
+                textAnchor="middle"
+                fontFamily="'Inter', sans-serif"
+                fontWeight="700"
+                fontSize="48"
+                letterSpacing="2"
+                fill="var(--neon-primary)"
+                filter="url(#neon-glow-strong)"
+              >
+                ŻYLETA
+              </text>
+              <text
+                x="200"
+                y="95"
+                textAnchor="middle"
+                fontFamily="'Inter', sans-serif"
+                fontWeight="500"
+                fontSize="28"
+                letterSpacing="8"
+                fill="var(--neon-secondary)"
+                filter="url(#neon-glow-subtle)"
+              >
+                KARAOKE
+              </text>
+              <line
+                x1="40"
+                y1="68"
+                x2="130"
+                y2="68"
+                stroke="var(--neon-tertiary)"
+                strokeWidth="1"
+                opacity="0.6"
+              />
+              <line
+                x1="270"
+                y1="68"
+                x2="360"
+                y2="68"
+                stroke="var(--neon-tertiary)"
+                strokeWidth="1"
+                opacity="0.6"
+              />
+            </svg>
+          </a>
+        </h1>
 
         <div className={styles.controls}>
           {config.social.facebook && (
@@ -107,8 +107,10 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
               target="_blank"
               rel="noopener noreferrer"
               className={styles.socialLink}
-              aria-label={t('footer.aria.facebook')}
             >
+              <span className={styles.srOnly}>
+                {t('footer.aria.facebook')} {t('header.opensInNewTab')}
+              </span>
               <svg
                 width="20"
                 height="20"
@@ -126,8 +128,10 @@ export function Header({ theme, onToggleTheme }: HeaderProps) {
               target="_blank"
               rel="noopener noreferrer"
               className={styles.socialLink}
-              aria-label={t('footer.aria.instagram')}
             >
+              <span className={styles.srOnly}>
+                {t('footer.aria.instagram')} {t('header.opensInNewTab')}
+              </span>
               <svg
                 width="20"
                 height="20"

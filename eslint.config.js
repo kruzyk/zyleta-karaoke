@@ -7,7 +7,7 @@ import globals from 'globals';
 
 export default tseslint.config(
   // Global ignores
-  { ignores: ['dist/', 'scripts/', 'eslint.config.js'] },
+  { ignores: ['dist/', 'eslint.config.js'] },
 
   // Base configs
   js.configs.recommended,
@@ -15,6 +15,7 @@ export default tseslint.config(
 
   // Preserve the Hooks checks. This build does not use React Compiler.
   {
+    files: ['src/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },
     rules: {
       'react-hooks/rules-of-hooks': 'error',
@@ -23,7 +24,10 @@ export default tseslint.config(
   },
 
   // React useEffect best practices (all 9 rules as warnings)
-  reactEffect.configs.recommended,
+  {
+    ...reactEffect.configs.recommended,
+    files: ['src/**/*.{ts,tsx}'],
+  },
 
   // Project-wide settings
   {
@@ -45,7 +49,7 @@ export default tseslint.config(
 
   // Node build and test configuration files
   {
-    files: ['vite*.ts', 'vitest.config.ts'],
+    files: ['vite*.ts', 'vitest.config.ts', 'pipeline/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node,

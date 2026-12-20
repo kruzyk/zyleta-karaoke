@@ -2,15 +2,20 @@
   "header": {
     "title": "Żyleta Karaoke",
     "switchLanguage": "Switch language",
+    "switchLanguageTo": "{{language}}: switch language",
+    "opensInNewTab": "(opens in new tab)",
     "toggleTheme": "Toggle theme"
   },
   "search": {
     "placeholder": "Search by artist or title...",
     "clear": "Clear search",
-    "resultsCount": "{{count}} songs found",
-    "resultsCountAll": "{{count}} songs"
+    "resultsCount_one": "{{count}} song found",
+    "resultsCount_other": "{{count}} songs found",
+    "resultsCountAll_one": "{{count}} song",
+    "resultsCountAll_other": "{{count}} songs"
   },
   "common": {
+    "loading": "Loading...",
     "scrollToTop": "Scroll to top",
     "skipToContent": "Skip to main content"
   },
@@ -21,6 +26,10 @@
     "sortByTitle": "Title",
     "sortLabel": "Sort by",
     "ariaLabel": "Song list"
+  },
+  "songs": {
+    "loadError": "The app could not load the song list.",
+    "retry": "Try again"
   },
   "filter": {
     "ariaLabel": "Filter songs",
@@ -34,6 +43,7 @@
       "decades": "Decades"
     },
     "decade": {
+      "pre60s": "Pre-60s",
       "60s": "60s",
       "70s": "70s",
       "80s": "80s",
@@ -58,11 +68,18 @@
     "sortModeExit": "Done",
     "dragHandle": "Drag to reorder",
     "deleteItem": "Remove",
+    "removeSong": "Remove {{song}} from list",
     "clearAll": "Clear all",
     "clearAllConfirm": "Are you sure? This will remove all songs from your list.",
     "emptyState": "Your list is empty.\nAdd songs using the + button.",
     "closePanel": "Close list",
-    "openList": "Open wishlist ({{count}} songs)"
+    "openList_one": "Open wishlist ({{count}} song)",
+    "openList_other": "Open wishlist ({{count}} songs)"
+  },
+  "error": {
+    "title": "An error occurred",
+    "description": "An unexpected error stopped the app. Reload the page to try again.",
+    "reload": "Reload page"
   },
   "footer": {
     "copyright": "© {{year}} Żyleta Karaoke. All rights reserved.",

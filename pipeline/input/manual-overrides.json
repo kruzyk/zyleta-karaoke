@@ -1,5 +1,5 @@
 {
-  "_README": "Add manual corrections here. Key = song ID, value = corrected artist/title. These take precedence over auto-detection.",
+  "_README": "Add manual corrections here. Key = song ID or source filename. Value = corrected artist and title. These take precedence over auto-detection.",
   "_example-song-id": {
     "artist": "Correct Artist Name",
     "title": "Correct Song Title"
@@ -27,5 +27,40 @@
   "john-rzeznik-i-m-still-here": {
     "artist": "Johnny Rzeznik",
     "title": "I'm Still Here"
+  },
+  "5'nizza - Soldat (cyrylica).kfn": {
+    "artist": "5'nizza",
+    "title": "Soldat",
+    "year": 2003
+  },
+  "Alisa - Vereteno.avi": {
+    "artist": "Alisa",
+    "title": "Vereteno",
+    "year": 1995
+  },
+  "Arkona - Slavsia, Rus! (cyrylica).mp4": {
+    "artist": "Arkona",
+    "title": "Slavsia, Rus!",
+    "year": 2008
+  },
+  "Bum - Kanikuły (cyrylica).kfn": {
+    "artist": "Bum",
+    "title": "Kanikuły",
+    "year": 2006
+  },
+  "Mirami & VovaZiLvova - Sexualna (cyrylica).kfn": {
+    "artist": "Mirami & VovaZiLvova",
+    "title": "Sexualna",
+    "year": 2020
+  },
+  "t.A.T.u. - Нас не догонят (Nas nie dogoniat).kfn": {
+    "artist": "t.A.T.u.",
+    "title": "Nas nie dogoniat",
+    "year": 2001
+  },
+  "Vitas - Звезда.kfn": {
+    "artist": "Vitas",
+    "title": "Zvezda",
+    "year": 2002
   }
 }

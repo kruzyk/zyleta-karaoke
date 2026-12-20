@@ -27,7 +27,10 @@ Virtualized song list (TanStack Virtual) with fuzzy search (Fuse.js) — handles
 Two-stage song list update process:
 
 1. **Karaoke laptop** — a PowerShell script scans folders with karaoke files and uploads the file list to GitHub via API.
-2. **GitHub Actions** — automatically processes the file list: parses filenames, queries MusicBrainz API (artist country, release year), deduplicates, and generates `pipeline/output/songs.json`.
+2. **GitHub Actions** — parses filenames and enriches songs with AI metadata (artist, title, country, language, and year). It applies manual overrides, deduplicates, and writes `pipeline/output/songs.json`.
+
+The pipeline keeps extra fields in `songs.json` (`sourceFilename`, `altSourceFilenames`, and `enrichmentFailed`).
+The Vite plugin `vite-songs-plugin.ts` removes these fields from the browser bundle at build time.
 
 ## Tech Stack
 
@@ -40,7 +43,7 @@ Two-stage song list update process:
 | Internationalization | react-i18next (PL/EN) |
 | Styling | CSS Modules + CSS Custom Properties |
 | Testing | Vitest + React Testing Library |
-| Song metadata | MusicBrainz API (artist country, release year) |
+| Song metadata | AI enrichment (artist country, language, release year) |
 | Feature flags | ConfigCat |
 | Deployment | GitHub Pages + GitHub Actions |
 
@@ -53,6 +56,7 @@ npm run build    # Production build
 npm run preview  # Preview production build
 npm run test     # Run tests
 npm run lint     # Run linter
+npm run typecheck  # Check types in src/, the Vite files, and pipeline/
 ```
 
 ## Karaoke Laptop Scripts
@@ -91,12 +95,12 @@ Logs are saved to `scan-log.txt` in the same folder as the script.
 
 ### Full Update (force refresh)
 
-Double-click `wymus-pelna-aktualizacje.bat`. Does the same as a regular update, but additionally:
-- clears the MusicBrainz cache
-- forces re-fetching metadata (country, year) for **all** songs
-- useful when you want to fix incorrect data or after changes to processing logic
+Double-click `wymus-pelna-aktualizacje.bat`. It runs the same scan and upload, then triggers `update-songs.yml` with `force_refresh: true`:
+- sends every song in `raw-filelist.json` to AI enrichment in batches
+- refreshes metadata (country, language, release year) while keeping saved song IDs for wishlists
+- restores cached entries if an AI batch fails
 
-**Note**: with a large library (9000+ songs), a full update can take several hours due to the MusicBrainz API rate limit.
+Use a full update when you want to refresh metadata or after changes to processing logic.
 
 ## GitHub Actions
 
@@ -112,29 +116,34 @@ Processes the raw file list into the final `songs.json`.
 1. Go to **github.com/kruzyk/zyleta-karaoke** → **Actions** tab
 2. Click **"Process Song List"** on the left
 3. Click **"Run workflow"** (top right)
-4. Set `force_refresh` to `true` to clear cache and re-fetch all data
+4. Set `force_refresh` to `true` to re-enrich all songs
 5. Click **"Run workflow"**
 
 Pipeline steps:
-- validates `raw-filelist.json` (minimum 10 files)
+- checks `raw-filelist.json` (minimum 10 files)
 - parses filenames into artist/title
-- queries MusicBrainz API for artist country and release year
-- applies manual overrides from `data/manual-overrides.json`
+- enriches new or failed songs with AI (artist, title, country, language, and release year)
+- applies manual overrides from `pipeline/input/manual-overrides.json`
 - deduplicates (same artist + title = one entry)
+- keeps the saved ID of a song that has the same artist and title, also with `force_refresh`, so wishlists stay valid
+- gives each song a unique ID: a second song with the same ID receives the suffix `-2`, `-3`, and so on
 - safety check: aborts if the new list is less than half the size of the previous one
 - opens or updates a PR with `songs.json`, waits for checks, then merges it
 
 Requires repository secret `SONG_UPDATE_TOKEN` with **Contents: Read and write** and **Pull requests: Read and write** for `zyleta-karaoke`. This token creates the generated-song PR so required checks can run and `master` still rejects direct pushes.
 If another PR changes `master`, the workflow updates the generated-song branch and waits for fresh checks.
 The branch update uses the expected PR head. An API error stops the workflow.
+A new run waits for the active run to finish. It does not cancel the active run.
+The workflow pins each action to a commit SHA. It sends Git credentials in an HTTP header, not in a remote URL.
 
-The MusicBrainz cache is persisted between runs (via `actions/cache@v4`), so subsequent updates only process new songs.
+The workflow reuses existing metadata from `pipeline/output/songs.json`, so regular updates enrich only new or previously failed songs.
 
 ### 2. Build and Deploy (`deploy.yml`)
 
 Standard CI/CD pipeline — triggered automatically on every push to `master`, except raw laptop scans that only touch `pipeline/input/raw-filelist.json`.
 
-The `build` job runs the security-policy tests, `npm ci`, the dependency audit, lint, application tests, and the production build.
+The `build` job runs the security-policy and stage-check tests, `npm ci`, the dependency audit, lint, the typecheck, application tests, and the production build.
+The typecheck (`npm run typecheck`) covers `src/`, the Vite files, and `pipeline/`.
 The audit uses `npm audit --audit-level=high --omit=dev`.
 High and critical findings block CI. Low and moderate findings remain visible but do not block CI.
 This policy has no package-specific exceptions.
@@ -219,6 +228,20 @@ It runs a pull request deployment only when the head repository matches `kruzyk/
 The workflow does not pass `CONFIGCAT_SDK_KEY` or `VITE_CONFIGCAT_SDK_KEY`.
 The `stage` site uses the static feature flag defaults from `src/config.ts`.
 
+The `Build stage` step checks the workflow inputs and sets three build variables:
+
+- `VITE_STAGE_BUILD_NUMBER` contains `<run_number>.<run_attempt>`. A re-run of the same workflow run increases `<run_attempt>`. A new workflow run increases `<run_number>` and resets `<run_attempt>` to `1`.
+- `VITE_STAGE_BUILD_SHA` contains the short SHA of the checked-out revision. For a pull request, this revision can differ from the pull request head.
+- `VITE_STAGE_BUILD_URL` contains the URL of the GitHub Actions run.
+
+The step stops if one of these values is empty.
+
+The `stage` banner shows the build identifier, for example `STAGE — Test build · build 2.1 · 3a7dc5b`.
+The build number links to the GitHub Actions run.
+If a build fails before publication, the site keeps its previous identifier.
+A `stage` build outside GitHub Actions has no build variables. The banner then shows `STAGE — Test build (local)` and no link.
+The production site does not show the banner or the build identifier.
+
 Before the workflow publishes `dist/` to branch `gh-pages`, `.github/scripts/verify-stage-dist.cjs` checks the bundle:
 
 - `dist/CNAME` equals `stage.zyletakaraoke.pl`.
@@ -261,7 +284,7 @@ The ConfigCat SDK key is stored as a GitHub Secret:
 
 ## Manual Song Overrides
 
-If MusicBrainz returns incorrect data for a specific song, add a manual override in `data/manual-overrides.json`:
+If AI enrichment returns incorrect data for a specific song, add a manual override in `pipeline/input/manual-overrides.json`:
 
 ```json
 {
@@ -276,16 +299,17 @@ If MusicBrainz returns incorrect data for a specific song, add a manual override
 }
 ```
 
-Overrides are applied after the MusicBrainz lookup and take precedence over automatically fetched values.
+The pipeline applies overrides after AI enrichment. Overrides take precedence over AI values.
 
 ## Configuration
 
 Edit `src/config.ts` to update:
-- Site URL (for SEO and OG tags)
 - Social media links (Facebook, Instagram)
-- Search parameters (fuzzy threshold, debounce delay)
+- Search debounce delay
 - Default language and theme
 - Default feature flag values
+
+The site URL and the SEO text are in `index.html`.
 
 ## Deployment
 
@@ -301,9 +325,8 @@ One-time setup:
 1. Purchase a domain (e.g., `zyletakaraoke.pl`)
 2. Add a `CNAME` file in `public/` with your domain
 3. Configure DNS records (A records for GitHub Pages IPs, or CNAME)
-4. Update `siteUrl` in `src/config.ts`
-5. Update URLs in `index.html` (OG tags, canonical, JSON-LD)
-6. Enable HTTPS in GitHub Pages settings
+4. Update URLs in `index.html` (OG tags, canonical, JSON-LD)
+5. Enable HTTPS in GitHub Pages settings
 
 ### Stage Environment (`stage.zyletakaraoke.pl`)
 
@@ -318,16 +341,18 @@ Complete these one-time steps to publish `stage` builds to `https://stage.zyleta
    Paste `/tmp/stage_deploy_key.pub` and enable **Allow write access**.
 4. Open `kruzyk/zyleta-karaoke`, select **Settings**, **Secrets and variables**, **Actions**, and **New repository secret**.
    Name the secret `STAGE_DEPLOY_KEY` and paste the full contents of `/tmp/stage_deploy_key`.
-5. Delete both local key files from your computer:
+5. Remove both local key files from your computer:
    ```bash
    rm -f /tmp/stage_deploy_key /tmp/stage_deploy_key.pub
    ```
    GitHub Actions now publishes the `stage` site from any device without a local key.
 6. Optional: open `kruzyk/zyleta-karaoke`, select **Issues**, **Labels**, and create the `deploy-stage` label for pull request deployments.
 7. Open the DNS panel for `zyletakaraoke.pl` and add one `CNAME` record with Host `stage` and Target `kruzyk.github.io`.
+   If the DNS panel needs a fully qualified name, enter the Target with a trailing dot: `kruzyk.github.io.`.
    Keep all root `zyletakaraoke.pl` DNS records unchanged.
 8. Run the first deployment to create branch `gh-pages` on `kruzyk/zyleta-karaoke-stage`.
-   Open **Actions**, select **Deploy Stage**, and click **Run workflow**, or add the `deploy-stage` label to a pull request.
+   Open the **Actions** tab in `kruzyk/zyleta-karaoke`. Do not open the **Actions** tab in the stage repository.
+   Select **Deploy Stage** and click **Run workflow**. Or add the `deploy-stage` label to a pull request.
 9. Open `kruzyk/zyleta-karaoke-stage`, select **Settings**, and open **Pages**.
    Set Source to **Deploy from a branch**, select branch `gh-pages` and folder `/ (root)`, and save.
    Enter `stage.zyletakaraoke.pl` in Custom domain, wait for DNS checks to pass, and enable **Enforce HTTPS**.
@@ -338,22 +363,26 @@ Complete these one-time steps to publish `stage` builds to `https://stage.zyleta
 
 ```
 ├── src/
-│   ├── assets/logo.svg              # Neon SVG logo
 │   ├── components/
 │   │   ├── Header/                  # Header, LanguageSwitcher, ThemeToggle
-│   │   ├── SearchBar/               # Search input with fuzzy search
-│   │   ├── SongList/                # Virtualized song list
+│   │   ├── SearchBar/               # Search input
+│   │   ├── SongList/                # Virtualized song list, AlphabeticScroller
 │   │   ├── FilterChips/             # Filter chips (Polish, International, Decades)
-│   │   ├── Footer/                  # Social media links, copyright
-│   │   └── common/                  # BackToTop, Spinner
+│   │   ├── Wishlist/                # Wishlist panel, items, floating button
+│   │   └── common/                  # ErrorBoundary, Spinner, StageBanner
 │   ├── hooks/
 │   │   ├── useTheme.ts              # Dark/light theme management
 │   │   ├── useSongs.ts              # Song data loading + sorting
 │   │   ├── useSearch.ts             # Debounced Fuse.js search
+│   │   ├── useFilter.ts             # Filter chips state
+│   │   ├── useDisplaySongs.ts       # Filters + search combined
+│   │   ├── useWishlist.ts           # Wishlist state and storage
+│   │   ├── useMediaQuery.ts         # Media query subscription
 │   │   └── useFeatureFlags.ts       # Feature flags (ConfigCat + env + fallback)
 │   ├── i18n/                        # EN/PL translations
 │   ├── styles/                      # Global CSS, themes, fonts
 │   ├── types/song.ts                # TypeScript interfaces
+│   ├── utils/                       # Search, text normalization, sort keys, storage
 │   ├── config.ts                    # Centralized configuration
 │   ├── App.tsx                      # Main app component
 │   └── main.tsx                     # Entry point
@@ -362,6 +391,8 @@ Complete these one-time steps to publish `stage` builds to `https://stage.zyleta
 │   ├── filename-parser.ts           # Filename → artist/title parser
 │   ├── ai-enricher.ts               # AI metadata enrichment
 │   ├── dedup.ts                     # Deduplication + manual overrides
+│   ├── schemas.ts                   # Zod schemas for pipeline files
+│   ├── generate-og-image.ts         # Open Graph image generator
 │   ├── input/
 │   │   ├── raw-filelist.json        # Raw file list (from karaoke laptop)
 │   │   └── manual-overrides.json    # Manual song corrections
@@ -373,9 +404,19 @@ Complete these one-time steps to publish `stage` builds to `https://stage.zyleta
 │       ├── scan-and-upload.ps1      # Scan + upload PowerShell script
 │       ├── scan-config.example.json # Example configuration
 │       └── scan-config.json         # Your configuration (do not commit!)
-├── .github/workflows/
-│   ├── deploy.yml                   # CI/CD: lint → test → build → deploy
-│   └── update-songs.yml             # Song list processing pipeline
+├── .github/
+│   ├── scripts/                     # Dependabot policy and stage bundle checks
+│   └── workflows/
+│       ├── deploy.yml               # CI/CD: lint → typecheck → test → build → deploy
+│       ├── deploy-stage.yml         # Stage site deployment
+│       ├── dependabot-security.yml  # Dependabot update policy
+│       └── update-songs.yml         # Song list processing pipeline
+├── vite.config.ts                   # Vite configuration
+├── vite-songs-plugin.ts             # Removes pipeline-only fields from the song catalog
+├── vite-stage-plugin.ts             # Stage build plugin
+├── tsconfig.json                    # TypeScript settings for src/
+├── tsconfig.node.json               # TypeScript settings for the Vite files
+├── tsconfig.pipeline.json           # TypeScript settings for pipeline/
 └── package.json
 ```
 

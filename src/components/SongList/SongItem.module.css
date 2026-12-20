@@ -5,8 +5,7 @@
   padding: 0.75rem clamp(0.5rem, 3vw, 1rem);
   border-bottom: 1px solid var(--border-color);
   transition: background-color 0.15s ease;
-  height: 56px;
-  overflow: hidden;
+  min-height: 56px;
 }
 
 .songText {
@@ -15,7 +14,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .itemInWishlist {
@@ -30,7 +29,6 @@
   color: var(--neon-primary);
   font-weight: 600;
   font-size: clamp(0.875rem, 3.5vw, 1rem);
-  white-space: nowrap;
 }
 
 .separator {
@@ -82,8 +80,7 @@
 
 @media (max-width: 400px) {
   .item {
-    height: 48px;
-    overflow: hidden;
+    min-height: 48px;
     padding-top: 0.5rem;
     padding-bottom: 0.5rem;
   }

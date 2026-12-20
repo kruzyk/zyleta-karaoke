@@ -46,7 +46,7 @@ export function SearchBar({
 
         <input
           ref={inputRef}
-          type="text"
+          type="search"
           value={query}
           onChange={(e) => onChange(e.target.value)}
           placeholder={t('search.placeholder')}
@@ -56,11 +56,7 @@ export function SearchBar({
           spellCheck={false}
         />
 
-        <span
-          className={`${styles.inlineCount} ${query ? styles.inlineCountWithClear : ''}`}
-          aria-live="polite"
-          aria-atomic="true"
-        >
+        <span className={styles.inlineCount} aria-live="polite" aria-atomic="true">
           {isSearching
             ? t('search.resultsCount', { count: resultCount })
             : t('search.resultsCountAll', { count: totalCount })}

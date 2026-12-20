@@ -6,17 +6,16 @@ import { countryCodeToFlag, getCountryName } from '@/utils/country-flags';
 import styles from './FilterChips.module.css';
 
 function handleChipRowKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  const chips = Array.from(
-    e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'),
-  );
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const chips = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'));
   const focused = chips.indexOf(document.activeElement as HTMLButtonElement);
   if (focused === -1) return;
   e.preventDefault();
-  const next =
-    e.key === 'ArrowRight'
-      ? (focused + 1) % chips.length
-      : (focused - 1 + chips.length) % chips.length;
+  let next: number;
+  if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = chips.length - 1;
+  else if (e.key === 'ArrowRight') next = (focused + 1) % chips.length;
+  else next = (focused - 1 + chips.length) % chips.length;
   chips[next].focus();
   chips[next].scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -67,17 +66,17 @@ export function FilterChips({
       {/* Main filter chips */}
       <div
         className={styles.chipRow}
-        role="tablist"
+        role="group"
         aria-label={t('filter.mainLabel')}
         onKeyDown={handleChipRowKeyDown}
       >
         {mainChips.map((filter) => (
           <button
             key={filter}
+            type="button"
             className={`${styles.chip} ${activeMain === filter ? styles.chipActive : ''}`}
             onClick={() => onMainChange(filter)}
-            role="tab"
-            aria-selected={activeMain === filter}
+            aria-pressed={activeMain === filter}
           >
             {t(`filter.main.${filter}`)}
           </button>
@@ -88,17 +87,17 @@ export function FilterChips({
       {showCountrySubChips && (
         <div
           className={styles.subChipRow}
-          role="tablist"
+          role="group"
           aria-label={t('filter.countryLabel')}
           onKeyDown={handleChipRowKeyDown}
         >
           {availableCountries.map((code) => (
             <button
               key={code}
+              type="button"
               className={`${styles.subChip} ${activeCountry === code ? styles.subChipActive : ''}`}
               onClick={() => onCountryChange(activeCountry === code ? null : code)}
-              role="tab"
-              aria-selected={activeCountry === code}
+              aria-pressed={activeCountry === code}
               title={getCountryName(code, lang)}
             >
               <span className={styles.flag} aria-hidden="true">
@@ -114,17 +113,17 @@ export function FilterChips({
       {showDecadeSubChips && (
         <div
           className={styles.subChipRow}
-          role="tablist"
+          role="group"
           aria-label={t('filter.decadeLabel')}
           onKeyDown={handleChipRowKeyDown}
         >
           {availableDecades.map((decade) => (
             <button
               key={decade}
+              type="button"
               className={`${styles.subChip} ${activeDecade === decade ? styles.subChipActive : ''}`}
               onClick={() => onDecadeChange(activeDecade === decade ? null : decade)}
-              role="tab"
-              aria-selected={activeDecade === decade}
+              aria-pressed={activeDecade === decade}
             >
               {t(`filter.decade.${decade}`)}
             </button>

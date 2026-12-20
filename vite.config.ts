@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { createSongsPlugin } from './vite-songs-plugin.ts';
 import { createStagePlugin, resolveBasePath } from './vite-stage-plugin.ts';
 
 export default defineConfig(({ mode }) => {
@@ -10,6 +11,7 @@ export default defineConfig(({ mode }) => {
     base: resolveBasePath(env.VITE_BASE_PATH),
     plugins: [
       react(),
+      createSongsPlugin(),
       ...(mode === 'stage'
         ? [
             createStagePlugin({

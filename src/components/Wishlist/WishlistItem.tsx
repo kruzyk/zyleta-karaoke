@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Song } from '@/types/song';
 import styles from './WishlistItem.module.css';
 
@@ -13,13 +14,11 @@ interface WishlistItemProps {
 
 const REVEAL_THRESHOLD = 48;
 const MAX_REVEAL = 96;
-const IS_MOUSE_DEVICE =
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(pointer: fine)').matches;
+const FINE_POINTER_QUERY = '(pointer: fine)';
 
 export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: WishlistItemProps) {
   const { t } = useTranslation();
+  const isFinePointer = useMediaQuery(FINE_POINTER_QUERY);
   const [translateX, setTranslateX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
@@ -33,16 +32,21 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     setIsRevealed(false);
   }
 
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (IS_MOUSE_DEVICE) return;
-    startXRef.current = e.clientX;
-    startYRef.current = e.clientY;
-    swipeActiveRef.current = false;
-    scrollLockedRef.current = false;
-  }, []);
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isFinePointer) return;
+      startXRef.current = e.clientX;
+      startYRef.current = e.clientY;
+      swipeActiveRef.current = false;
+      scrollLockedRef.current = false;
+    },
+    [isFinePointer],
+  );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      // A fine pointer does not swipe. It never records a start point in pointerdown.
+      if (isFinePointer) return;
       if (e.buttons === 0) return;
       if (scrollLockedRef.current) return;
 
@@ -75,7 +79,7 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
       const raw = base + (startXRef.current - e.clientX);
       setTranslateX(Math.max(0, Math.min(raw, MAX_REVEAL)));
     },
-    [isRevealed, onTap],
+    [isFinePointer, isRevealed, onTap],
   );
 
   const handlePointerUp = useCallback(() => {
@@ -106,6 +110,21 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     onDelete();
   }, [onDelete]);
 
+  // A swipe is not possible with a keyboard. Focus on the button shows it instead.
+  const handleDeleteFocus = useCallback(() => {
+    if (isFinePointer) return;
+    setTranslateX(MAX_REVEAL);
+    setIsRevealed(true);
+    onReveal?.();
+  }, [isFinePointer, onReveal]);
+
+  const handleDeleteBlur = useCallback(() => {
+    if (isFinePointer || !isRevealed) return;
+    setTranslateX(0);
+    setIsRevealed(false);
+    onTap?.();
+  }, [isFinePointer, isRevealed, onTap]);
+
   const handleItemClick = useCallback(() => {
     if (isRevealed) {
       setTranslateX(0);
@@ -114,15 +133,18 @@ export function WishlistItem({ song, onDelete, isForceClose, onReveal, onTap }: 
     onTap?.();
   }, [isRevealed, onTap]);
 
+  const songName = song.artist ? `${song.artist} — ${song.title}` : song.title;
+
   return (
     <div className={styles.wrapper} role="listitem">
-      <div className={styles.deleteZone} aria-hidden={IS_MOUSE_DEVICE ? undefined : 'true'}>
+      <div className={styles.deleteZone}>
         <button
           className={styles.deleteButton}
           onClick={handleDeleteClick}
-          tabIndex={IS_MOUSE_DEVICE || isRevealed ? 0 : -1}
+          onFocus={handleDeleteFocus}
+          onBlur={handleDeleteBlur}
           type="button"
-          aria-label={t('wishlist.deleteItem')}
+          aria-label={t('wishlist.removeSong', { song: songName })}
         >
           <svg
             width="20"

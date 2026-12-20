@@ -54,14 +54,14 @@
 
 /* Active chip */
 .chipActive {
-  color: var(--bg-primary);
+  color: var(--on-neon-secondary);
   background: var(--neon-secondary);
   border-color: var(--neon-secondary);
   box-shadow: 0 0 10px var(--glow-secondary);
 }
 
 .chipActive:hover {
-  color: var(--bg-primary);
+  color: var(--on-neon-secondary);
   background: var(--neon-secondary);
 }
 
@@ -110,14 +110,14 @@
 }
 
 .subChipActive {
-  color: var(--bg-primary);
+  color: var(--on-neon-primary);
   background: var(--neon-primary);
   border-color: var(--neon-primary);
   box-shadow: 0 0 8px var(--glow-primary);
 }
 
 .subChipActive:hover {
-  color: var(--bg-primary);
+  color: var(--on-neon-primary);
   background: var(--neon-primary);
 }
 

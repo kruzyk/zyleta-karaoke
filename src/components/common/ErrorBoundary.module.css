@@ -1,0 +1,59 @@
+.container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-primary);
+}
+
+.panel {
+  max-width: 28rem;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 2rem 1.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 1.5rem;
+}
+
+.description {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.reloadButton {
+  min-height: 44px;
+  padding: 0.625rem 1.5rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 2px solid var(--neon-primary);
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition-theme);
+}
+
+.reloadButton:hover {
+  background: var(--bg-surface-hover);
+  box-shadow: var(--shadow-neon);
+}
+
+.reloadButton:focus-visible {
+  outline: 2px solid var(--neon-secondary);
+  outline-offset: 2px;
+}

@@ -3,6 +3,7 @@ import type { Song, MainFilter, DecadeFilter, FilterState, SongCountry } from '@
 import type { FeatureFlags } from '@/hooks/useFeatureFlags';
 
 const DECADE_RANGES: Record<DecadeFilter, [number, number]> = {
+  pre60s: [-Infinity, 1959],
   '60s': [1960, 1969],
   '70s': [1970, 1979],
   '80s': [1980, 1989],
@@ -12,7 +13,7 @@ const DECADE_RANGES: Record<DecadeFilter, [number, number]> = {
   '20s': [2020, 2029],
 };
 
-const ALL_DECADES: DecadeFilter[] = ['60s', '70s', '80s', '90s', '00s', '10s', '20s'];
+const ALL_DECADES: DecadeFilter[] = ['pre60s', '60s', '70s', '80s', '90s', '00s', '10s', '20s'];
 
 function filterByMain(songs: Song[], main: MainFilter): Song[] {
   switch (main) {
@@ -21,7 +22,8 @@ function filterByMain(songs: Song[], main: MainFilter): Song[] {
     case 'polish':
       return songs.filter((s) => s.country === 'PL');
     case 'international':
-      return songs.filter((s) => s.country != null && s.country !== 'PL');
+      // Songs without a country are not Polish, so they are international.
+      return songs.filter((s) => s.country !== 'PL');
     case 'decades':
       // "Decades" main chip shows all songs (decade sub-chip narrows further)
       return songs;

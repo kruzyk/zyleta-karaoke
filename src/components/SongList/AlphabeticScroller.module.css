@@ -43,7 +43,7 @@
 .letter:hover:not(:disabled),
 .letter:focus-visible {
   background-color: var(--neon-secondary);
-  color: var(--bg-primary);
+  color: var(--on-neon-secondary);
   outline: none;
 }
 
@@ -60,7 +60,7 @@
 
 .letterActive {
   background-color: var(--neon-secondary);
-  color: var(--bg-primary);
+  color: var(--on-neon-secondary);
 }
 
 .dragBadge {
@@ -72,7 +72,7 @@
   height: 52px;
   border-radius: 12px;
   background-color: var(--neon-secondary);
-  color: var(--bg-primary);
+  color: var(--on-neon-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -85,6 +85,16 @@
 }
 
 /* ── Track mode (coarse pointer, small screen) ── */
+
+.slider {
+  position: absolute;
+  inset: 0;
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--neon-secondary);
+  outline-offset: -2px;
+}
 
 .track {
   position: absolute;

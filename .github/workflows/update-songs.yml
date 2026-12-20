@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: 'update-songs'
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   process:
@@ -31,7 +31,7 @@ jobs:
       changed: ${{ steps.changes.outputs.changed }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -54,7 +54,7 @@ jobs:
           echo "Validated: $FILE_COUNT files in raw list"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
           cache: 'npm'
@@ -137,7 +137,7 @@ jobs:
 
       - name: Upload pipeline report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pipeline-reports
           path: /tmp/pipeline-reports/
@@ -165,15 +165,18 @@ jobs:
 
           BRANCH="automation/update-songs"
 
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch origin "$BRANCH:refs/remotes/origin/$BRANCH" || true
+          AUTH_TOKEN=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH_TOKEN"
+          AUTH_HEADER="Authorization: basic $AUTH_TOKEN"
+
+          git -c "http.extraheader=$AUTH_HEADER" fetch origin "$BRANCH:refs/remotes/origin/$BRANCH" || true
           git switch -C "$BRANCH"
 
           git config user.name "zyleta-karaoke-bot"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add pipeline/output/songs.json
           git commit -m "chore: auto-update songs.json from raw file list"
-          git push --force-with-lease origin "HEAD:$BRANCH"
+          git -c "http.extraheader=$AUTH_HEADER" push --force-with-lease origin "HEAD:$BRANCH"
 
           PR_NUMBER=$(gh pr list --base master --head "$BRANCH" --state open --json number --jq '.[0].number')
 
@@ -239,7 +242,7 @@ jobs:
           fi
 
       - name: Push report to private repository
-        if: steps.report_info.outputs.report_exists == 'true'
+        if: always() && steps.report_info.outputs.report_exists == 'true'
         env:
           REPORT_REPO_TOKEN: ${{ secrets.REPORT_REPO_TOKEN }}
         run: |
@@ -262,7 +265,10 @@ jobs:
           REPORT_BASENAME=$(basename "$REPORT_FILE")
 
           # Clone the private reports repository
-          git clone "https://x-access-token:${REPORT_REPO_TOKEN}@github.com/kruzyk/zyleta-karaoke-reports.git" /tmp/report-repo
+          AUTH_TOKEN=$(printf 'x-access-token:%s' "$REPORT_REPO_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$AUTH_TOKEN"
+          AUTH_HEADER="Authorization: basic $AUTH_TOKEN"
+          git -c "http.extraheader=$AUTH_HEADER" clone https://github.com/kruzyk/zyleta-karaoke-reports.git /tmp/report-repo
 
           cd /tmp/report-repo
 
@@ -280,6 +286,6 @@ jobs:
           git add -A
           git diff --cached --quiet && echo "No changes to commit" && exit 0
           git commit -m "report: pipeline run #${{ github.run_number }} ($(date +%Y-%m-%d))"
-          git push
+          git -c "http.extraheader=$AUTH_HEADER" push
           echo "Report pushed to private repository"
         continue-on-error: true

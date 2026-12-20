@@ -6,14 +6,15 @@
   "description": "Żyleta Karaoke — Song list website",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p tsconfig.node.json --noEmit && vite build",
-    "build:stage": "tsc -b && tsc -p tsconfig.node.json --noEmit && vite build --mode stage",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.pipeline.json --noEmit",
+    "build": "npm run typecheck && vite build",
+    "build:stage": "npm run typecheck && vite build --mode stage",
     "preview": "vite preview",
     "preview:stage": "vite preview --mode stage --host",
     "stage": "npm run build:stage && npm run preview:stage",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/ vite*.ts vitest.config.ts --max-warnings 0",
+    "lint": "eslint src/ pipeline/ vite*.ts vitest.config.ts --max-warnings 0",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\"",
     "update-songs": "npx tsx pipeline/process-filelist.ts"
   },
@@ -24,13 +25,10 @@
     "i18next": "^27.2.13",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.3",
-    "zod": "^4.6.7"
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
-    "@eslint/css": "^2.0.1",
     "@eslint/js": "^10.0.1",
-    "@eslint/json": "^2.1.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
@@ -43,7 +41,6 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "eslint-plugin-react-you-might-not-need-an-effect": "^1.4.0",
     "globals": "^17.15.0",
-    "jiti": "^2.7.0",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
@@ -51,6 +48,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }

@@ -2,15 +2,22 @@
   "header": {
     "title": "Żyleta Karaoke",
     "switchLanguage": "Zmień język",
+    "switchLanguageTo": "{{language}}: zmień język",
+    "opensInNewTab": "(otwiera w nowej karcie)",
     "toggleTheme": "Zmień motyw"
   },
   "search": {
     "placeholder": "Szukaj po wykonawcy lub tytule...",
     "clear": "Wyczyść wyszukiwanie",
-    "resultsCount": "Znaleziono {{count}} piosenek",
-    "resultsCountAll": "{{count}} piosenek"
+    "resultsCount_one": "Znaleziono {{count}} piosenkę",
+    "resultsCount_few": "Znaleziono {{count}} piosenki",
+    "resultsCount_many": "Znaleziono {{count}} piosenek",
+    "resultsCountAll_one": "{{count}} piosenka",
+    "resultsCountAll_few": "{{count}} piosenki",
+    "resultsCountAll_many": "{{count}} piosenek"
   },
   "common": {
+    "loading": "Ładowanie...",
     "scrollToTop": "Przewiń na górę",
     "skipToContent": "Przejdź do treści"
   },
@@ -21,6 +28,10 @@
     "sortByTitle": "Tytuł",
     "sortLabel": "Sortuj wg",
     "ariaLabel": "Lista piosenek"
+  },
+  "songs": {
+    "loadError": "Nie udało się załadować listy piosenek.",
+    "retry": "Spróbuj ponownie"
   },
   "filter": {
     "ariaLabel": "Filtruj piosenki",
@@ -34,6 +45,7 @@
       "decades": "Dekady"
     },
     "decade": {
+      "pre60s": "Przed 1960",
       "60s": "60s",
       "70s": "70s",
       "80s": "80s",
@@ -53,16 +65,25 @@
     "removeFromList": "Usuń z listy",
     "panelTitle": "Moja lista",
     "itemCount_one": "{{count}} piosenka",
-    "itemCount_other": "{{count}} piosenek",
+    "itemCount_few": "{{count}} piosenki",
+    "itemCount_many": "{{count}} piosenek",
     "sortMode": "Zmień kolejność",
     "sortModeExit": "Gotowe",
     "dragHandle": "Przeciągnij, aby zmienić kolejność",
     "deleteItem": "Usuń",
+    "removeSong": "Usuń {{song}} z listy",
     "clearAll": "Wyczyść wszystko",
     "clearAllConfirm": "Czy na pewno? Usunie to wszystkie piosenki z listy.",
     "emptyState": "Twoja lista jest pusta.\nDodaj piosenki przyciskiem +.",
     "closePanel": "Zamknij listę",
-    "openList": "Otwórz listę ({{count}} piosenek)"
+    "openList_one": "Otwórz listę ({{count}} piosenka)",
+    "openList_few": "Otwórz listę ({{count}} piosenki)",
+    "openList_many": "Otwórz listę ({{count}} piosenek)"
+  },
+  "error": {
+    "title": "Coś poszło nie tak",
+    "description": "Wystąpił nieoczekiwany błąd. Odśwież stronę, aby spróbować ponownie.",
+    "reload": "Odśwież stronę"
   },
   "footer": {
     "copyright": "© {{year}} Żyleta Karaoke. Wszelkie prawa zastrzeżone.",

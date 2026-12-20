@@ -1,6 +1,8 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Song, SortField } from '@/types/song';
+import { normalizeText } from '@/utils/normalize';
 import { stripLeadingQuote } from '@/utils/sort-key';
 import styles from './AlphabeticScroller.module.css';
 
@@ -44,9 +46,11 @@ const ALL_LETTERS = [
 // Minimum pixel height per letter slot — below this letters start overlapping
 const MIN_SLOT_PX = 13;
 
-function getSortKey(song: Song, sortField: SortField): string {
+// Polish initials share the bucket of their base letter (Ł → L, Ś → S).
+function getLetter(song: Song, sortField: SortField): string {
   const raw = sortField === 'artist' ? song.artist : song.title;
-  return stripLeadingQuote(raw).toUpperCase();
+  const initial = normalizeText(stripLeadingQuote(raw)).charAt(0).toUpperCase();
+  return /^[A-Z]$/.test(initial) ? initial : '#';
 }
 
 export function AlphabeticScroller({
@@ -56,21 +60,20 @@ export function AlphabeticScroller({
   onScrollToIndex,
 }: AlphabeticScrollerProps) {
   const { t } = useTranslation();
+  const isVisible = songs.length > 20;
   const navRef = useRef<HTMLElement>(null);
   const [navHeight, setNavHeight] = useState(0);
   const [dragLetter, setDragLetter] = useState<string | null>(null);
   const [showBadge, setShowBadge] = useState(false);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
   const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isCoarse, setIsCoarse] = useState<boolean>(
-    () => window.matchMedia('(pointer: coarse)').matches,
-  );
+  const isCoarse = useMediaQuery('(pointer: coarse)');
 
   // letter → index of first song with that starting letter
   const letterMap = useMemo(() => {
     const map = new Map<string, number>();
     songs.forEach((song, i) => {
-      const key = getSortKey(song, sortField);
-      const letter = /^[A-Z]/.test(key) ? key[0] : '#';
+      const letter = getLetter(song, sortField);
       if (!map.has(letter)) map.set(letter, i);
     });
     return map;
@@ -92,23 +95,17 @@ export function AlphabeticScroller({
     return ALL_LETTERS.filter((_, i) => i % step === 0);
   }, [navHeight]);
 
-  // Track nav height so visibleLetters adapts on resize
+  // Track nav height so visibleLetters adapts on resize.
+  // The nav is not in the DOM while the list has 20 songs or fewer, so observe again when it appears.
   useEffect(() => {
     const nav = navRef.current;
-    if (!nav) return;
+    if (!isVisible || !nav) return;
     const ro = new ResizeObserver((entries) => {
       setNavHeight(entries[0].contentRect.height);
     });
     ro.observe(nav);
     return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(pointer: coarse)');
-    const handler = (e: MediaQueryListEvent) => setIsCoarse(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
+  }, [isVisible]);
 
   useEffect(() => {
     return () => {
@@ -127,7 +124,7 @@ export function AlphabeticScroller({
     return active;
   }, [sortedLetterEntries, topVisibleIndex]);
 
-  if (songs.length <= 20) return null;
+  if (!isVisible) return null;
 
   // Track mode: coarse pointer and 44px-tall buttons would overflow the nav
   const isTrackMode = isCoarse && navHeight > 0 && navHeight / 44 < ALL_LETTERS.length;
@@ -136,21 +133,31 @@ export function AlphabeticScroller({
       ? (ALL_LETTERS.indexOf(activeLetter) / (ALL_LETTERS.length - 1)) * 100
       : 0;
 
+  // The slider steps only over letters that have songs.
+  const availableLetters = ALL_LETTERS.filter((letter) => letterMap.has(letter));
+  const currentLetter = activeLetter ?? availableLetters[0];
+  const currentLetterIdx = Math.max(0, availableLetters.indexOf(currentLetter));
+
   // Given a target letter, find the nearest available letter (true nearest-neighbor).
   // Checks both directions at the same distance d simultaneously.
-  const findNearestAvailable = (targetLetter: string): number | undefined => {
-    if (letterMap.has(targetLetter)) return letterMap.get(targetLetter);
+  const findNearestLetter = (targetLetter: string): string | undefined => {
+    if (letterMap.has(targetLetter)) return targetLetter;
     const ti = ALL_LETTERS.indexOf(targetLetter);
     for (let d = 1; d < ALL_LETTERS.length; d++) {
       const before = ALL_LETTERS[ti - d];
       const after = ALL_LETTERS[ti + d];
       const hasBefore = before !== undefined && letterMap.has(before);
       const hasAfter = after !== undefined && letterMap.has(after);
-      if (hasBefore || hasAfter) {
-        return hasBefore ? letterMap.get(before) : letterMap.get(after);
-      }
+      if (hasBefore || hasAfter) return hasBefore ? before : after;
     }
     return undefined;
+  };
+
+  // Jumps to the first song of a letter. Only user actions call this, so the live region
+  // never announces a change that comes from normal scrolling.
+  const jumpToLetter = (letter: string) => {
+    onScrollToIndex(letterMap.get(letter)!);
+    setAnnouncement(letter);
   };
 
   // Maps pointer Y to a letter, shows drag badge, and triggers navigation.
@@ -164,8 +171,8 @@ export function AlphabeticScroller({
     const idx = Math.round(ratio * (letters.length - 1));
     const letter = letters[idx];
     setDragLetter(letter);
-    const songIdx = findNearestAvailable(letter);
-    if (songIdx !== undefined) onScrollToIndex(songIdx);
+    const nearest = findNearestLetter(letter);
+    if (nearest !== undefined) jumpToLetter(nearest);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
@@ -183,9 +190,12 @@ export function AlphabeticScroller({
     navigateToY(e.clientY);
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    e.currentTarget.releasePointerCapture(e.pointerId);
+  const endDrag = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
     setDragLetter(null);
+    if (hideBadgeTimerRef.current !== null) clearTimeout(hideBadgeTimerRef.current);
     hideBadgeTimerRef.current = setTimeout(() => {
       setShowBadge(false);
       hideBadgeTimerRef.current = null;
@@ -194,18 +204,15 @@ export function AlphabeticScroller({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (!isTrackMode) return;
-    const currentIdx = activeLetter !== null ? ALL_LETTERS.indexOf(activeLetter) : 0;
-    let targetIdx: number | undefined;
-    if (e.key === 'ArrowDown') targetIdx = currentIdx + 1;
-    else if (e.key === 'ArrowUp') targetIdx = currentIdx - 1;
+    let targetIdx: number;
+    if (e.key === 'ArrowDown') targetIdx = currentLetterIdx + 1;
+    else if (e.key === 'ArrowUp') targetIdx = currentLetterIdx - 1;
     else if (e.key === 'Home') targetIdx = 0;
-    else if (e.key === 'End') targetIdx = ALL_LETTERS.length - 1;
+    else if (e.key === 'End') targetIdx = availableLetters.length - 1;
     else return;
     e.preventDefault();
-    const clampedIdx = Math.max(0, Math.min(targetIdx, ALL_LETTERS.length - 1));
-    const letter = ALL_LETTERS[clampedIdx];
-    const songIdx = findNearestAvailable(letter);
-    if (songIdx !== undefined) onScrollToIndex(songIdx);
+    const clampedIdx = Math.max(0, Math.min(targetIdx, availableLetters.length - 1));
+    jumpToLetter(availableLetters[clampedIdx]);
   };
 
   return (
@@ -213,14 +220,14 @@ export function AlphabeticScroller({
       ref={navRef}
       className={styles.scroller}
       aria-label={t('alphabeticScroller.navLabel')}
-      tabIndex={isTrackMode ? 0 : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
       onKeyDown={handleKeyDown}
     >
       <span className={styles.srOnly} aria-live="polite" aria-atomic="true">
-        {activeLetter ? t('alphabeticScroller.currentSection', { letter: activeLetter }) : ''}
+        {announcement ? t('alphabeticScroller.currentSection', { letter: announcement }) : ''}
       </span>
       {/* Badge: only visible when interacting with the scroller track, fades out after release */}
       {showBadge && (dragLetter ?? activeLetter) && (
@@ -231,6 +238,17 @@ export function AlphabeticScroller({
 
       {isTrackMode ? (
         <>
+          <div
+            className={styles.slider}
+            role="slider"
+            tabIndex={0}
+            aria-label={t('alphabeticScroller.navLabel')}
+            aria-orientation="vertical"
+            aria-valuemin={0}
+            aria-valuemax={availableLetters.length - 1}
+            aria-valuenow={currentLetterIdx}
+            aria-valuetext={t('alphabeticScroller.currentSection', { letter: currentLetter })}
+          />
           <div className={styles.track} aria-hidden="true">
             {ALL_LETTERS.map((letter, i) =>
               letterMap.has(letter) ? (
@@ -254,8 +272,15 @@ export function AlphabeticScroller({
             <button
               key={letter}
               className={`${styles.letter} ${!hasMatch ? styles.letterDisabled : ''} ${isActive ? styles.letterActive : ''}`}
-              // onClick fires for keyboard (Enter/Space); pointer nav is handled at nav level
-              onClick={hasMatch ? () => onScrollToIndex(letterMap.get(letter)!) : undefined}
+              // Pointer presses (detail > 0) already navigate at nav level.
+              // Keyboard and assistive technology clicks have detail 0.
+              onClick={
+                hasMatch
+                  ? (e) => {
+                      if (e.detail === 0) jumpToLetter(letter);
+                    }
+                  : undefined
+              }
               disabled={!hasMatch}
               tabIndex={hasMatch ? 0 : -1}
               aria-label={t('alphabeticScroller.scrollTo', { letter })}
