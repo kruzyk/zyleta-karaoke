@@ -9,8 +9,10 @@
   "search": {
     "placeholder": "Search by artist or title...",
     "clear": "Clear search",
-    "resultsCount": "{{count}} songs found",
-    "resultsCountAll": "{{count}} songs"
+    "resultsCount_one": "{{count}} song found",
+    "resultsCount_other": "{{count}} songs found",
+    "resultsCountAll_one": "{{count}} song",
+    "resultsCountAll_other": "{{count}} songs"
   },
   "common": {
     "loading": "Loading...",
@@ -71,7 +73,8 @@
     "clearAllConfirm": "Are you sure? This will remove all songs from your list.",
     "emptyState": "Your list is empty.\nAdd songs using the + button.",
     "closePanel": "Close list",
-    "openList": "Open wishlist ({{count}} songs)"
+    "openList_one": "Open wishlist ({{count}} song)",
+    "openList_other": "Open wishlist ({{count}} songs)"
   },
   "error": {
     "title": "An error occurred",

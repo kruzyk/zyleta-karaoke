@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import type { IConfigCatClient } from 'configcat-js';
 import config from '@/config';
 
 /**
@@ -41,87 +42,78 @@ function getLocalOverrides(): Partial<
   return overrides;
 }
 
+type FlagValues = Pick<FeatureFlags, 'decades' | 'international' | 'wishlist'>;
+
+function getFallbackFlags(overrides: Partial<FlagValues>): FlagValues {
+  return {
+    decades: overrides.decades ?? config.features.decades,
+    international: overrides.international ?? config.features.international,
+    wishlist: overrides.wishlist ?? config.features.wishlist,
+  };
+}
+
+// ConfigCat answers only when an SDK key exists and an env override does not cover every flag.
+function needsConfigCat(): boolean {
+  const overrides = getLocalOverrides();
+  const allOverridden =
+    overrides.decades !== undefined &&
+    overrides.international !== undefined &&
+    overrides.wishlist !== undefined;
+  return Boolean(import.meta.env.VITE_CONFIGCAT_SDK_KEY) && !allOverridden;
+}
+
+function getInitialFlags(): FeatureFlags {
+  return { ...getFallbackFlags(getLocalOverrides()), isLoading: needsConfigCat() };
+}
+
 export function useFeatureFlags(): FeatureFlags {
-  const [flags, setFlags] = useState<FeatureFlags>({
-    decades: config.features.decades,
-    international: config.features.international,
-    wishlist: config.features.wishlist,
-    isLoading: true,
-  });
+  const [flags, setFlags] = useState<FeatureFlags>(getInitialFlags);
 
   useEffect(() => {
+    const sdkKey = import.meta.env.VITE_CONFIGCAT_SDK_KEY;
+    if (!sdkKey || !needsConfigCat()) return;
+
     let cancelled = false;
+    let client: IConfigCatClient | undefined;
 
-    async function loadFlags() {
+    async function loadFlags(key: string) {
       const localOverrides = getLocalOverrides();
+      const fallback = getFallbackFlags(localOverrides);
 
-      // If ALL flags are overridden locally, skip ConfigCat entirely
-      if (
-        localOverrides.decades !== undefined &&
-        localOverrides.international !== undefined &&
-        localOverrides.wishlist !== undefined
-      ) {
+      try {
+        const configcat = await import('configcat-js');
+        if (cancelled) return;
+
+        client = configcat.getClient(key, configcat.PollingMode.AutoPoll, {
+          pollIntervalSeconds: 300, // 5 min refresh
+        });
+
+        const [decadesVal, internationalVal, wishlistVal] = await Promise.all([
+          client.getValueAsync('decadesFilter', config.features.decades),
+          client.getValueAsync('international', config.features.international),
+          client.getValueAsync('wishlist', config.features.wishlist),
+        ]);
+
         if (!cancelled) {
           setFlags({
-            decades: localOverrides.decades,
-            international: localOverrides.international,
-            wishlist: localOverrides.wishlist,
+            decades: localOverrides.decades ?? decadesVal,
+            international: localOverrides.international ?? internationalVal,
+            wishlist: localOverrides.wishlist ?? wishlistVal,
             isLoading: false,
           });
         }
-        return;
-      }
-
-      // Try ConfigCat if SDK key is available
-      const sdkKey = import.meta.env.VITE_CONFIGCAT_SDK_KEY;
-      if (sdkKey) {
-        try {
-          const configcat = await import('configcat-js');
-          const client = configcat.getClient(sdkKey, configcat.PollingMode.AutoPoll, {
-            pollIntervalSeconds: 300, // 5 min refresh
-          });
-
-          const [decadesVal, internationalVal, wishlistVal] = await Promise.all([
-            client.getValueAsync('decadesFilter', config.features.decades),
-            client.getValueAsync('international', config.features.international),
-            client.getValueAsync('wishlist', config.features.wishlist),
-          ]);
-
-          if (!cancelled) {
-            setFlags({
-              decades: localOverrides.decades ?? decadesVal,
-              international: localOverrides.international ?? internationalVal,
-              wishlist: localOverrides.wishlist ?? wishlistVal,
-              isLoading: false,
-            });
-          }
-        } catch {
-          // ConfigCat failed — use config.ts fallback
-          if (!cancelled) {
-            setFlags({
-              decades: localOverrides.decades ?? config.features.decades,
-              international: localOverrides.international ?? config.features.international,
-              wishlist: localOverrides.wishlist ?? config.features.wishlist,
-              isLoading: false,
-            });
-          }
-        }
-      } else {
-        // No SDK key — use config.ts values (with local overrides)
+      } catch {
+        // ConfigCat failed — use config.ts fallback
         if (!cancelled) {
-          setFlags({
-            decades: localOverrides.decades ?? config.features.decades,
-            international: localOverrides.international ?? config.features.international,
-            wishlist: localOverrides.wishlist ?? config.features.wishlist,
-            isLoading: false,
-          });
+          setFlags({ ...fallback, isLoading: false });
         }
       }
     }
 
-    loadFlags();
+    loadFlags(sdkKey);
     return () => {
       cancelled = true;
+      client?.dispose();
     };
   }, []);
 

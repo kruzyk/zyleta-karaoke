@@ -76,13 +76,13 @@ const svg = `
         fill="#00ffff"
         filter="url(#cyanGlow)">KARAOKE</text>
 
-  <!-- 5000+ SONGS -->
+  <!-- 7000+ SONGS -->
   <text x="600" y="440"
         text-anchor="middle"
         font-family="Arial, sans-serif"
         font-size="22"
         letter-spacing="4"
-        fill="#8888aa">5000+ SONGS</text>
+        fill="#8888aa">7000+ SONGS</text>
 </svg>
 `;
 
@@ -96,4 +96,7 @@ async function main() {
   console.log(`✅ OG image generated: ${outputPath} (${WIDTH}x${HEIGHT})`);
 }
 
-main().catch(console.error);
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

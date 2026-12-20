@@ -35,6 +35,7 @@ function AppContent() {
     saveFabPosition,
   } = useWishlist();
 
+  const wishlistedSet = useMemo(() => new Set(wishlistedIds), [wishlistedIds]);
   const songsById = useMemo(() => new Map(songs.map((song) => [song.id, song])), [songs]);
   // The wishlist order stays. An id that is not in the song list is skipped.
   const wishlistSongs = useMemo(
@@ -112,7 +113,7 @@ function AppContent() {
                 isLoading={isLoading}
                 sortField={sortField}
                 onSortChange={setSortField}
-                wishlistedIds={featureFlags.wishlist ? wishlistedIds : undefined}
+                wishlistedSet={featureFlags.wishlist ? wishlistedSet : undefined}
                 onToggleWishlist={featureFlags.wishlist ? toggleSong : undefined}
                 isToolbarHidden={isToolbarHidden}
                 onScrollHide={handleScrollHide}

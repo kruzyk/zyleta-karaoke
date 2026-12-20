@@ -30,8 +30,8 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Test the dependency security policy
-        run: node --test .github/scripts/dependabot-auto-merge.test.cjs
+      - name: Test the dependency security policy and the stage check
+        run: node --test .github/scripts/dependabot-auto-merge.test.cjs .github/scripts/verify-stage-dist.test.cjs
 
       - name: Install dependencies
         run: npm ci
@@ -41,6 +41,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
 
       - name: Test
         run: npm run test

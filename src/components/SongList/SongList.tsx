@@ -13,8 +13,8 @@ interface SongListProps {
   isLoading: boolean;
   sortField: SortField;
   onSortChange: (field: SortField) => void;
-  wishlistedIds?: string[];
-  onToggleWishlist?: (id: string) => void;
+  wishlistedSet?: ReadonlySet<string>;
+  onToggleWishlist?: (songId: string) => void;
   isToolbarHidden?: boolean;
   onScrollHide?: (hidden: boolean) => void;
 }
@@ -24,7 +24,7 @@ export function SongList({
   isLoading,
   sortField,
   onSortChange,
-  wishlistedIds,
+  wishlistedSet,
   onToggleWishlist,
   isToolbarHidden,
   onScrollHide,
@@ -166,12 +166,8 @@ export function SongList({
               >
                 <SongItem
                   song={songs[virtualItem.index]}
-                  isInWishlist={wishlistedIds?.includes(songs[virtualItem.index].id)}
-                  onToggleWishlist={
-                    onToggleWishlist
-                      ? () => onToggleWishlist(songs[virtualItem.index].id)
-                      : undefined
-                  }
+                  isInWishlist={wishlistedSet?.has(songs[virtualItem.index].id)}
+                  onToggleWishlist={onToggleWishlist}
                   aria-setsize={songs.length}
                   aria-posinset={virtualItem.index + 1}
                 />

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { safeGetItem, safeSetItem } from '@/utils/storage';
 
 const WISHLIST_KEY = 'zyleta-wishlist';
@@ -125,17 +125,21 @@ export function useWishlist(): WishlistActions {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const toggleSong = (id: string) => {
-    if (wishlistedIds.includes(id)) {
-      setWishlistedIds(wishlistedIds.filter((sid) => sid !== id));
-      return;
-    }
+  // The toggle callback keeps one identity. It reads the last committed state from this ref.
+  const committedRef = useRef({ isEmpty: wishlistedIds.length === 0, isFabSaved: fab.isSaved });
+  useLayoutEffect(() => {
+    committedRef.current = { isEmpty: wishlistedIds.length === 0, isFabSaved: fab.isSaved };
+  }, [wishlistedIds.length, fab.isSaved]);
+
+  const toggleSong = useCallback((id: string) => {
     // The first song of a new wishlist puts the button next to the toolbar.
-    if (wishlistedIds.length === 0 && !fab.isSaved) {
+    if (committedRef.current.isEmpty && !committedRef.current.isFabSaved) {
       setFab({ position: getDefaultFabPosition(), isSaved: false });
     }
-    setWishlistedIds([...wishlistedIds, id]);
-  };
+    setWishlistedIds((prev) =>
+      prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id],
+    );
+  }, []);
 
   const removeSong = useCallback((id: string) => {
     setWishlistedIds((prev) => prev.filter((sid) => sid !== id));

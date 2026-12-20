@@ -256,7 +256,7 @@ describe('Header', () => {
   it.each([
     ['Facebook', 'Żyleta Karaoke na Facebooku'],
     ['Instagram', 'Żyleta Karaoke na Instagramie'],
-  ])('uses the approved Polish new-tab wording on the %s link', async (network, label) => {
+  ])('uses the approved Polish new-tab wording on the %s link', async (_network, label) => {
     await act(() => i18n.changeLanguage('pl'));
     renderHeader();
 

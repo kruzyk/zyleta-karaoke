@@ -213,6 +213,39 @@ function renderSongList(props: Partial<ComponentProps<typeof SongList>> = {}) {
   );
 }
 
+describe('SongList — wishlist rows', () => {
+  it('marks the rows from the wishlist set and passes the song id to the toggle callback', () => {
+    vi.mocked(useVirtualizer).mockReturnValue(
+      createMockVirtualizer({
+        virtualItems: [makeVirtualItem(0), makeVirtualItem(1)],
+      }) as unknown as ReturnType<typeof useVirtualizer>,
+    );
+    const onToggleWishlist = vi.fn();
+    renderSongList({ wishlistedSet: new Set(['1']), onToggleWishlist });
+
+    const addButton = screen.getByRole('button', { name: 'wishlist.addToList' });
+    const removeButton = screen.getByRole('button', { name: 'wishlist.removeFromList' });
+
+    expect(addButton).toHaveAttribute('aria-pressed', 'false');
+    expect(removeButton).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(removeButton);
+
+    expect(onToggleWishlist).toHaveBeenCalledWith('1');
+  });
+
+  it('hides the toggle buttons when the wishlist is off', () => {
+    vi.mocked(useVirtualizer).mockReturnValue(
+      createMockVirtualizer({
+        virtualItems: [makeVirtualItem(0)],
+      }) as unknown as ReturnType<typeof useVirtualizer>,
+    );
+    renderSongList();
+
+    expect(screen.queryByRole('button', { name: /^wishlist\./ })).not.toBeInTheDocument();
+  });
+});
+
 describe('SongList — accessibility semantics', () => {
   it('keeps every list item a direct child of the list in the accessibility tree', () => {
     vi.mocked(useVirtualizer).mockReturnValue(

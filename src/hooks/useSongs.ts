@@ -3,6 +3,8 @@ import type { Song, SongListState, SortField } from '@/types/song';
 import { stripLeadingQuote } from '@/utils/sort-key';
 
 const LOAD_ERROR_KEY = 'songs.loadError';
+// One shared collator avoids a new locale lookup for each of the many sort comparisons.
+const POLISH_COLLATOR = new Intl.Collator('pl', { sensitivity: 'base' });
 
 export function useSongs() {
   const [state, setState] = useState<SongListState>({
@@ -52,9 +54,10 @@ export function useSongs() {
 
   const sortedSongs = useMemo(() => {
     return [...state.songs].sort((a, b) => {
-      const fieldA = stripLeadingQuote(a[sortField]).toLowerCase();
-      const fieldB = stripLeadingQuote(b[sortField]).toLowerCase();
-      return fieldA.localeCompare(fieldB, 'pl');
+      return POLISH_COLLATOR.compare(
+        stripLeadingQuote(a[sortField]),
+        stripLeadingQuote(b[sortField]),
+      );
     });
   }, [state.songs, sortField]);
 

@@ -9,8 +9,12 @@
   "search": {
     "placeholder": "Szukaj po wykonawcy lub tytule...",
     "clear": "Wyczyść wyszukiwanie",
-    "resultsCount": "Znaleziono {{count}} piosenek",
-    "resultsCountAll": "{{count}} piosenek"
+    "resultsCount_one": "Znaleziono {{count}} piosenkę",
+    "resultsCount_few": "Znaleziono {{count}} piosenki",
+    "resultsCount_many": "Znaleziono {{count}} piosenek",
+    "resultsCountAll_one": "{{count}} piosenka",
+    "resultsCountAll_few": "{{count}} piosenki",
+    "resultsCountAll_many": "{{count}} piosenek"
   },
   "common": {
     "loading": "Ładowanie...",
@@ -61,7 +65,8 @@
     "removeFromList": "Usuń z listy",
     "panelTitle": "Moja lista",
     "itemCount_one": "{{count}} piosenka",
-    "itemCount_other": "{{count}} piosenek",
+    "itemCount_few": "{{count}} piosenki",
+    "itemCount_many": "{{count}} piosenek",
     "sortMode": "Zmień kolejność",
     "sortModeExit": "Gotowe",
     "dragHandle": "Przeciągnij, aby zmienić kolejność",
@@ -71,7 +76,9 @@
     "clearAllConfirm": "Czy na pewno? Usunie to wszystkie piosenki z listy.",
     "emptyState": "Twoja lista jest pusta.\nDodaj piosenki przyciskiem +.",
     "closePanel": "Zamknij listę",
-    "openList": "Otwórz listę ({{count}} piosenek)"
+    "openList_one": "Otwórz listę ({{count}} piosenka)",
+    "openList_few": "Otwórz listę ({{count}} piosenki)",
+    "openList_many": "Otwórz listę ({{count}} piosenek)"
   },
   "error": {
     "title": "Coś poszło nie tak",
