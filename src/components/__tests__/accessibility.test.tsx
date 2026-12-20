@@ -253,6 +253,18 @@ describe('Header', () => {
     expect(link).not.toHaveAttribute('aria-label');
   });
 
+  it.each([
+    ['Facebook', 'Żyleta Karaoke na Facebooku'],
+    ['Instagram', 'Żyleta Karaoke na Instagramie'],
+  ])('uses the approved Polish new-tab wording on the %s link', async (network, label) => {
+    await act(() => i18n.changeLanguage('pl'));
+    renderHeader();
+
+    const link = screen.getByRole('link', { name: `${label} (otwiera w nowej karcie)` });
+
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
   it('starts the language button name with its visible text', async () => {
     renderHeader();
     const button = screen.getByRole('button', { name: /^PL\b/ });
