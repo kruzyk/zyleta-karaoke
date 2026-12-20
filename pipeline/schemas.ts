@@ -48,6 +48,8 @@ export const SongSchema = z.object({
   language: SongCountrySchema.optional(),
   year: z.number().int().optional(),
   sourceFilename: z.string().optional(),
+  altSourceFilenames: z.array(z.string()).optional(),
+  enrichmentFailed: z.literal(true).optional(),
 });
 
 export const SongsArraySchema = z.array(SongSchema);

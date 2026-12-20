@@ -59,6 +59,9 @@ FIELDS:
    - Remove karaoke/version suffixes that may remain: "(Karaoke Version)", "[Instrumental]"
    - Keep meaningful parenthetical content: "Bohemian Rhapsody" stays, "Is This Love (Bob Marley)" → "Is This Love"
    - Use original language title: Polish songs keep Polish titles, Swedish songs keep Swedish titles
+   - Always use the Latin alphabet in "artist" and "title". Never return Cyrillic or other non-Latin scripts.
+   - If a song title uses a non-Latin script, write the Latin romanization: "Звезда" → "Zvezda", "Солдат" → "Soldat"
+   - If the input filename already has a Latin romanization, use the same romanization: "Vitas - Звезда (Zvezda)" → "Zvezda"
 
 3. "year" (integer or null): Original FIRST release year.
    - This is the year the song was FIRST published/released as a single or on an album.
@@ -135,6 +138,9 @@ Output: [{"artist":"a-ha","title":"Take On Me","year":1985,"country":"Norway","l
 
 Input: [{"artist":"rammstein","title":"du hast"}]
 Output: [{"artist":"Rammstein","title":"Du Hast","year":1997,"country":"Germany","language":"Germany"}]
+
+Input: [{"artist":"Vitas","title":"Звезда"}]
+Output: [{"artist":"Vitas","title":"Zvezda","year":2002,"country":null,"language":null}]
 
 Input: [{"artist":"","title":"Happy Birthday"}]
 Output: [{"artist":"Traditional","title":"Happy Birthday to You","year":1893,"country":"EN","language":"EN"}]

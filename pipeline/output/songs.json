@@ -324,6 +324,13 @@
     "sourceFilename": "5 Seconds Of Summer - Youngblood.mp4"
   },
   {
+    "id": "5-nizza-soldat",
+    "artist": "5'nizza",
+    "title": "Soldat",
+    "year": 2003,
+    "sourceFilename": "5'nizza - Soldat (cyrylica).kfn"
+  },
+  {
     "id": "50-cent-candy-shop",
     "artist": "50 Cent",
     "title": "Candy Shop",
@@ -376,13 +383,6 @@
     "language": "PL",
     "year": 2012,
     "sourceFilename": "52 Dębiec - To my Polacy.kfn"
-  },
-  {
-    "id": "5nizza",
-    "artist": "5nizza",
-    "title": "Солдат",
-    "year": 2003,
-    "sourceFilename": "5'nizza - Soldat (cyrylica).kfn"
   },
   {
     "id": "883-una-canzone-d-amore",
@@ -3912,9 +3912,9 @@
     "sourceFilename": "Aliotta Haynes Jeremiah - Lake Shore Drive.cdg"
   },
   {
-    "id": "alisa",
+    "id": "alisa-vereteno",
     "artist": "Alisa",
-    "title": "Веретено",
+    "title": "Vereteno",
     "year": 1995,
     "sourceFilename": "Alisa - Vereteno.avi"
   },
@@ -6128,9 +6128,9 @@
     "sourceFilename": "Arka Noego - Święty święty uśmiechnięty.kfn"
   },
   {
-    "id": "arkona",
+    "id": "arkona-slavsia-rus",
     "artist": "Arkona",
-    "title": "Славься, Русь!",
+    "title": "Slavsia, Rus!",
     "year": 2008,
     "sourceFilename": "Arkona - Slavsia, Rus! (cyrylica).mp4"
   },
@@ -10516,13 +10516,6 @@
     "sourceFilename": "Bonnie Tyler - Total Eclipse of The Heart.kfn"
   },
   {
-    "id": "boombox",
-    "artist": "Boombox",
-    "title": "Канікули",
-    "year": 2013,
-    "sourceFilename": "Bum - Kanikuły (cyrylica).kfn"
-  },
-  {
     "id": "boris-gardiner-i-wanna-wake-up-with-you",
     "artist": "Boris Gardiner",
     "title": "I Wanna Wake Up with You",
@@ -11772,6 +11765,13 @@
     "language": "EN",
     "year": 2005,
     "sourceFilename": "Bullet for my Valentine - All These Things I Hate.kfn"
+  },
+  {
+    "id": "bum-kanikuly",
+    "artist": "Bum",
+    "title": "Kanikuły",
+    "year": 2006,
+    "sourceFilename": "Bum - Kanikuły (cyrylica).kfn"
   },
   {
     "id": "bush-glycerine",
@@ -39384,18 +39384,14 @@
     "sourceFilename": "Mina - Il cielo in una stanza.mp4"
   },
   {
-    "id": "mirami-vovazilvova",
-    "artist": "Mirami & VovaZiLvova",
-    "title": "Сексуальна",
-    "year": 2020,
-    "sourceFilename": "Mirami & VovaZiLvova - Sexualna (cyrylica).kfn"
-  },
-  {
     "id": "mirami-vovazilvova-sexualna",
     "artist": "Mirami & VovaZiLvova",
     "title": "Sexualna",
     "year": 2020,
-    "sourceFilename": "Mirami & VovaZilvova - Sexualna (zapis fonetyczny).kfn"
+    "sourceFilename": "Mirami & VovaZilvova - Sexualna (zapis fonetyczny).kfn",
+    "altSourceFilenames": [
+      "Mirami & VovaZiLvova - Sexualna (cyrylica).kfn"
+    ]
   },
   {
     "id": "miranda-lambert-more-like-her",
@@ -54385,9 +54381,9 @@
     "sourceFilename": "t.A.T.u. - All The Things She Said.kfn"
   },
   {
-    "id": "t-a-t-u",
+    "id": "t-a-t-u-nas-nie-dogoniat",
     "artist": "t.A.T.u.",
-    "title": "Нас не догонят",
+    "title": "Nas nie dogoniat",
     "year": 2001,
     "sourceFilename": "t.A.T.u. - Нас не догонят (Nas nie dogoniat).kfn"
   },
@@ -62108,9 +62104,9 @@
     "sourceFilename": "Virgin - Znak pokoju.kfn"
   },
   {
-    "id": "vitas",
+    "id": "vitas-zvezda",
     "artist": "Vitas",
-    "title": "Звезда",
+    "title": "Zvezda",
     "year": 2002,
     "sourceFilename": "Vitas - Звезда.kfn"
   },

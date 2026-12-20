@@ -1,22 +1,36 @@
 import fs from 'node:fs/promises';
-import type { Song } from '../src/types/song.js';
-import { ManualOverridesSchema } from './schemas.js';
+import type { Song, SongCountry } from '../src/types/song.js';
+import { ManualOverridesSchema, SongCountrySchema } from './schemas.js';
 import type { ManualOverride } from './schemas.js';
 
 /**
- * Normalize a string for deduplication comparison.
- * Strips diacritics, punctuation, extra whitespace and lowercases.
- * This ensures variants like "2 Plus 1" / "2 plus 1" / "2+1" collapse
- * into the same dedup key.
+ * Remove accents and combining marks from a string.
+ * NFD does not split the Polish "ł", so this function maps it to "l".
  */
-function normalizeForDedup(s: string): string {
-  return s
-    .toLowerCase()
+function foldDiacritics(value: string): string {
+  return value
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // strip diacritics
-    .replace(/[^a-z0-9\s]/g, '')    // strip punctuation
-    .replace(/\s+/g, ' ')           // collapse whitespace
-    .trim();
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[łŁ]/g, 'l');
+}
+
+/**
+ * Normalize a string for deduplication comparison.
+ * Keeps letters and numbers of any script. Removes accents, punctuation,
+ * and whitespace. Lowercases the result.
+ */
+export function normalizeForDedup(value: string): string {
+  return foldDiacritics(value)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/** Build a song ID from artist and title. Keeps letters and numbers of any script. */
+export function generateId(artist: string, title: string): string {
+  return foldDiacritics(`${artist}-${title}`)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '');
 }
 
 export function deduplicateSongs(songs: Song[]): Song[] {
@@ -61,6 +75,11 @@ export async function loadOverrides(
   }
 }
 
+function toSongCountry(value: string | undefined): SongCountry | undefined {
+  const parsed = SongCountrySchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
 export function applyManualOverrides(
   songs: Song[],
   overrides: Record<string, ManualOverride>,
@@ -68,17 +87,24 @@ export function applyManualOverrides(
   if (Object.keys(overrides).length === 0) return songs;
 
   return songs.map((song) => {
-    const override = overrides[song.id];
-    if (override) {
-      return {
-        ...song,
-        artist: override.artist ?? song.artist,
-        title: override.title ?? song.title,
-        ...(override.country !== undefined ? { country: override.country } : {}),
-        ...(override.language !== undefined ? { language: override.language } : {}),
-        ...(override.year !== undefined ? { year: override.year } : {}),
-      };
-    }
-    return song;
+    const override =
+      overrides[song.id] ?? (song.sourceFilename ? overrides[song.sourceFilename] : undefined);
+    if (!override) return song;
+
+    const artist = override.artist ?? song.artist;
+    const title = override.title ?? song.title;
+    const country = toSongCountry(override.country);
+    const language = toSongCountry(override.language);
+    const identityChanged = artist !== song.artist || title !== song.title;
+
+    return {
+      ...song,
+      id: identityChanged ? generateId(artist, title) : song.id,
+      artist,
+      title,
+      ...(country ? { country } : {}),
+      ...(language ? { language } : {}),
+      ...(override.year !== undefined ? { year: override.year } : {}),
+    };
   });
 }

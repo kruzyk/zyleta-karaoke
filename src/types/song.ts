@@ -8,6 +8,8 @@ export interface Song {
   country?: SongCountry;
   language?: SongCountry;
   sourceFilename?: string;
+  altSourceFilenames?: string[];
+  enrichmentFailed?: true;
 }
 
 export interface SongListState {

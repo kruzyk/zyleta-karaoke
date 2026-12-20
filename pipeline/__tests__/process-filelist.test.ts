@@ -4,10 +4,21 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { applyGenericArtistContext, filterExistingSongsToRawFiles } from '../process-filelist';
+import {
+  applyGenericArtistContext,
+  deduplicateSongsWithTracking,
+  filterExistingSongsToRawFiles,
+  generateId,
+} from '../process-filelist';
+import { applyManualOverrides, loadOverrides, normalizeForDedup } from '../dedup';
+import { SongsArraySchema } from '../schemas';
+import type { Song } from '../../src/types/song';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const rawFilelistPath = 'pipeline/input/raw-filelist.json';
+const overridesPath = path.join(root, 'pipeline/input/manual-overrides.json');
+const songsPath = path.join(root, 'pipeline/output/songs.json');
+const MIRAMI_CYRILLIC_FILENAME = 'Mirami & VovaZiLvova - Sexualna (cyrylica).kfn';
 
 describe('karaoke laptop sync', () => {
   it('uploads the file watched by the processing workflow', () => {
@@ -157,5 +168,132 @@ describe('karaoke laptop sync', () => {
       'Traditional - Szanty',
       'ABBA',
     ]);
+  });
+});
+
+describe('unicode pipeline helpers', () => {
+  it('keeps Cyrillic letters and folds Polish l-stroke in dedup keys', () => {
+    expect(normalizeForDedup('Звезда')).toBe('звезда');
+    expect(normalizeForDedup('Żółty')).toBe('zolty');
+    expect(normalizeForDedup('ŁÓDŹ')).toBe('lodz');
+  });
+
+  it('builds non-empty IDs from Latin, Polish, and Cyrillic input', () => {
+    expect(generateId("5'nizza", 'Soldat')).toBe('5-nizza-soldat');
+    expect(generateId('Bum', 'Kanikuły')).toBe('bum-kanikuly');
+    expect(generateId('t.A.T.u.', 'Nas nie dogoniat')).toBe('t-a-t-u-nas-nie-dogoniat');
+    expect(generateId('Витас', 'Звезда')).toBe('витас-звезда');
+  });
+});
+
+describe('manual overrides', () => {
+  it('matches by song ID and by source filename', () => {
+    const songs: Song[] = [
+      { id: 'by-id', artist: 'Old', title: 'Song', sourceFilename: 'a.kfn' },
+      { id: 'by-file', artist: 'Old', title: 'Other', sourceFilename: 'b.kfn' },
+      { id: 'untouched', artist: 'Same', title: 'Song', sourceFilename: 'c.kfn' },
+    ];
+
+    const result = applyManualOverrides(songs, {
+      'by-id': { artist: 'New', title: 'Song', year: 1999 },
+      'b.kfn': { title: 'Renamed' },
+    });
+
+    expect(result.map((song) => [song.id, song.artist, song.title])).toEqual([
+      ['new-song', 'New', 'Song'],
+      ['old-renamed', 'Old', 'Renamed'],
+      ['untouched', 'Same', 'Song'],
+    ]);
+    expect(result[0].year).toBe(1999);
+    expect(result[1].sourceFilename).toBe('b.kfn');
+  });
+
+  it('keeps the existing ID when an override does not change artist or title', () => {
+    const songs: Song[] = [
+      { id: 'm-ody-skiny-schafter-dvd', artist: 'Mlodyskiny x schafter', title: 'DVD' },
+    ];
+
+    const result = applyManualOverrides(songs, {
+      'm-ody-skiny-schafter-dvd': { artist: 'Mlodyskiny x schafter', title: 'DVD', year: 2019 },
+    });
+
+    expect(result[0].id).toBe('m-ody-skiny-schafter-dvd');
+    expect(result[0].year).toBe(2019);
+  });
+
+  it('ignores override country values that are not valid song countries', () => {
+    const result = applyManualOverrides([{ id: 'x', artist: 'X', title: 'Y' }], {
+      x: { country: 'PL', language: 'Klingon' },
+    });
+
+    expect(result[0].country).toBe('PL');
+    expect(result[0].language).toBeUndefined();
+  });
+
+  it('merges an overridden Mirami entry with the existing song without duplicate IDs', async () => {
+    const overrides = await loadOverrides(overridesPath);
+    const songs: Song[] = [
+      {
+        id: 'mirami-vovazilvova-sexualna',
+        artist: 'Mirami & VovaZiLvova',
+        title: 'Sexualna',
+        year: 2020,
+        sourceFilename: 'Mirami & VovaZilvova - Sexualna (zapis fonetyczny).kfn',
+      },
+      {
+        id: 'mirami-vovazilvova',
+        artist: 'Mirami & VovaZiLvova',
+        title: 'Сексуальна',
+        year: 2020,
+        sourceFilename: MIRAMI_CYRILLIC_FILENAME,
+      },
+    ];
+
+    const overridden = applyManualOverrides(songs, overrides);
+    const { songs: merged } = deduplicateSongsWithTracking(overridden);
+
+    expect(overridden.map((song) => song.id)).toEqual([
+      'mirami-vovazilvova-sexualna',
+      'mirami-vovazilvova-sexualna',
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].id).toBe('mirami-vovazilvova-sexualna');
+    expect(new Set(merged.map((song) => song.id)).size).toBe(merged.length);
+  });
+});
+
+describe('songs.json catalog', () => {
+  const songs: Song[] = JSON.parse(fs.readFileSync(songsPath, 'utf-8'));
+  const byId = new Map(songs.map((song) => [song.id, song]));
+
+  it('has 7131 valid songs with unique IDs and no Cyrillic titles', () => {
+    expect(SongsArraySchema.safeParse(songs).success).toBe(true);
+    expect(songs).toHaveLength(7131);
+    expect(byId.size).toBe(songs.length);
+    const cyrillic = songs.filter((song) => /[\u0400-\u04FF]/.test(`${song.artist}${song.title}`));
+    expect(cyrillic).toEqual([]);
+  });
+
+  it.each([
+    ['5-nizza-soldat', "5'nizza", 'Soldat', 2003],
+    ['alisa-vereteno', 'Alisa', 'Vereteno', 1995],
+    ['arkona-slavsia-rus', 'Arkona', 'Slavsia, Rus!', 2008],
+    ['bum-kanikuly', 'Bum', 'Kanikuły', 2006],
+    ['t-a-t-u-nas-nie-dogoniat', 't.A.T.u.', 'Nas nie dogoniat', 2001],
+    ['vitas-zvezda', 'Vitas', 'Zvezda', 2002],
+  ])('stores %s with Latin artist and title', (id, artist, title, year) => {
+    const song = byId.get(id);
+    expect(song).toMatchObject({ id, artist, title, year });
+    expect(song?.country).toBeUndefined();
+    expect(song?.language).toBeUndefined();
+  });
+
+  it('merges the Cyrillic Mirami file into the phonetic entry', () => {
+    const song = byId.get('mirami-vovazilvova-sexualna');
+    expect(song?.sourceFilename).toBe(
+      'Mirami & VovaZilvova - Sexualna (zapis fonetyczny).kfn',
+    );
+    expect(song?.altSourceFilenames).toEqual([MIRAMI_CYRILLIC_FILENAME]);
+    expect(byId.has('mirami-vovazilvova')).toBe(false);
   });
 });

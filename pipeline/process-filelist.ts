@@ -19,7 +19,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFilenames } from './filename-parser.js';
-import { loadOverrides, applyManualOverrides } from './dedup.js';
+import { loadOverrides, applyManualOverrides, generateId, normalizeForDedup } from './dedup.js';
 import { enrichWithAi } from './ai-enricher.js';
 import type { AiEnrichmentStats } from './ai-enricher.js';
 import type { Song } from '../src/types/song.js';
@@ -317,24 +317,7 @@ async function main() {
   console.log('\nDone!\n');
 }
 
-function generateId(artist: string, title: string): string {
-  return `${artist}-${title}`
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
-function normalizeForDedup(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { generateId };
 
 export function filterExistingSongsToRawFiles(
   existingSongs: Song[],
@@ -373,7 +356,7 @@ export function applyGenericArtistContext(songs: Song[]): Song[] {
   });
 }
 
-function deduplicateSongsWithTracking(songs: Song[]): {
+export function deduplicateSongsWithTracking(songs: Song[]): {
   songs: Song[];
   duplicateGroups: Array<{ normalizedKey: string; files: string[]; keptId: string }>;
   totalRemoved: number;
@@ -433,7 +416,7 @@ function validateSongs(songs: Song[]): string[] {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]/g, '');
+      .replace(/[^\p{L}\p{N}]/gu, '');
     if (!artistVariants.has(normalized)) artistVariants.set(normalized, new Set());
     artistVariants.get(normalized)!.add(s.artist);
   }
@@ -504,7 +487,7 @@ function findInconsistentArtists(songs: Song[]): Array<{ normalized: string; var
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]/g, '');
+      .replace(/[^\p{L}\p{N}]/gu, '');
     if (!artistVariants.has(normalized)) artistVariants.set(normalized, new Set());
     artistVariants.get(normalized)!.add(s.artist);
   }
